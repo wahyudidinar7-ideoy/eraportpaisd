@@ -1,0 +1,8 @@
+{
+  "name": "E-Raport PAI SD Kurikulum Merdeka",
+  "description": "Aplikasi E-Raport Pendidikan Agama Islam dan Budi Pekerti SD Berbasis Tujuan Pembelajaran (TP) Kurikulum Merdeka untuk Guru PAI SD Kelas 1-6.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
