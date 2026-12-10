@@ -26,45 +26,33 @@ function sanitizeFilename(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
-export async function exportRaportToPDF(
-  paperElement: HTMLElement,
-  studentName: string,
-  kelas: KelasLevel
-): Promise<void> {
-  const filename = `Raport_PAI_${sanitizeFilename(studentName)}_Kelas_${kelas}_F4.pdf`;
-
-  let dataUrl: string;
+async function captureElementToPng(paperElement: HTMLElement): Promise<string> {
   try {
-    dataUrl = await toPng(paperElement, {
+    return await toPng(paperElement, {
       quality: 1,
       pixelRatio: 2.2,
       backgroundColor: '#ffffff',
       cacheBust: true,
     });
   } catch {
-    dataUrl = await toPng(paperElement, {
+    return await toPng(paperElement, {
       quality: 1,
       pixelRatio: 2.2,
       backgroundColor: '#ffffff',
       skipFonts: true,
     });
   }
+}
 
-  // Exact Indonesian F4 page dimensions: 215mm x 330mm
-  const pageWidthMm = 215;
-  const pageHeightMm = 330;
-
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: [pageWidthMm, pageHeightMm],
-    compress: true,
-  });
-
+function addCapturedPageToPdf(
+  pdf: jsPDF,
+  dataUrl: string,
+  pageWidthMm: number,
+  pageHeightMm: number
+): void {
   const imgProps = pdf.getImageProperties(dataUrl);
   const ratio = imgProps.width / imgProps.height;
 
-  // Fit precisely inside 1 single F4 page preserving exact aspect ratio
   let renderWidth = pageWidthMm;
   let renderHeight = renderWidth / ratio;
 
@@ -75,6 +63,55 @@ export async function exportRaportToPDF(
 
   const offsetX = (pageWidthMm - renderWidth) / 2;
   pdf.addImage(dataUrl, 'PNG', offsetX, 0, renderWidth, renderHeight, undefined, 'FAST');
+}
+
+export async function exportRaportToPDF(
+  paperElement: HTMLElement,
+  studentName: string,
+  kelas: KelasLevel
+): Promise<void> {
+  const filename = `Raport_PAI_${sanitizeFilename(studentName)}_Kelas_${kelas}_F4.pdf`;
+  const dataUrl = await captureElementToPng(paperElement);
+
+  const pageWidthMm = 215;
+  const pageHeightMm = 330;
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: [pageWidthMm, pageHeightMm],
+    compress: true,
+  });
+
+  addCapturedPageToPdf(pdf, dataUrl, pageWidthMm, pageHeightMm);
+  pdf.save(filename);
+}
+
+export async function exportAllRaportToPDF(
+  paperElements: HTMLElement[],
+  kelas: KelasLevel
+): Promise<void> {
+  if (paperElements.length === 0) return;
+
+  const filename = `Raport_PAI_Semua_Siswa_Kelas_${kelas}_F4.pdf`;
+  const pageWidthMm = 215;
+  const pageHeightMm = 330;
+
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: [pageWidthMm, pageHeightMm],
+    compress: true,
+  });
+
+  for (let i = 0; i < paperElements.length; i++) {
+    if (i > 0) {
+      pdf.addPage([pageWidthMm, pageHeightMm], 'portrait');
+    }
+    const dataUrl = await captureElementToPng(paperElements[i]);
+    addCapturedPageToPdf(pdf, dataUrl, pageWidthMm, pageHeightMm);
+  }
+
   pdf.save(filename);
 }
 
@@ -93,7 +130,62 @@ export interface WordExportPayload {
   raportFormat: 'lengkap' | 'ringkas';
 }
 
-export function exportRaportToWord(payload: WordExportPayload): void {
+const WORD_RAPORT_STYLES = `
+  <style>
+    @page Section1 {
+      size: 215mm 330mm;
+      margin: 10mm 12mm 10mm 12mm;
+      mso-header-margin: 5mm;
+      mso-footer-margin: 5mm;
+      mso-paper-source: 0;
+    }
+    div.Section1 {
+      page: Section1;
+    }
+    body {
+      font-family: "Calibri", "Arial", sans-serif;
+      font-size: 9pt;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .cell {
+      border: 1px solid #64748b;
+      padding: 4px 6px;
+      font-size: 8.5pt;
+      line-height: 1.3;
+    }
+    .th-emerald {
+      border: 1px solid #64748b;
+      background-color: #065f46;
+      color: #ffffff;
+      font-weight: 700;
+      padding: 5px 6px;
+      font-size: 8.5pt;
+    }
+    .th-soft {
+      border: 1px solid #64748b;
+      background-color: #ecfdf5;
+      color: #0f172a;
+      font-weight: 700;
+      padding: 4px 6px;
+      font-size: 8.5pt;
+    }
+    .section-title {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #064e3b;
+      text-transform: uppercase;
+      margin: 8px 0 4px 0;
+    }
+  </style>
+`;
+
+function buildRaportSectionHtml(payload: WordExportPayload): string {
   const {
     settings,
     kelas,
@@ -151,76 +243,7 @@ export function exportRaportToWord(payload: WordExportPayload): void {
   const sectionLetterEkskul = raportFormat === 'lengkap' ? 'C.' : 'B.';
   const sectionLetterAbsen = raportFormat === 'lengkap' ? 'D.' : 'C.';
 
-  const html = `
-<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-  <meta charset="utf-8" />
-  <title>Raport PAI - ${escapeHtml(student.nama)}</title>
-  <!--[if gte mso 9]>
-  <xml>
-    <w:WordDocument>
-      <w:View>Print</w:View>
-      <w:Zoom>100</w:Zoom>
-      <w:DoNotOptimizeForBrowser/>
-    </w:WordDocument>
-  </xml>
-  <![endif]-->
-  <style>
-    @page Section1 {
-      size: 215mm 330mm;
-      margin: 10mm 12mm 10mm 12mm;
-      mso-header-margin: 5mm;
-      mso-footer-margin: 5mm;
-      mso-paper-source: 0;
-    }
-    div.Section1 {
-      page: Section1;
-    }
-    body {
-      font-family: "Calibri", "Arial", sans-serif;
-      font-size: 9pt;
-      color: #0f172a;
-      margin: 0;
-      padding: 0;
-    }
-    table {
-      border-collapse: collapse;
-      width: 100%;
-    }
-    .cell {
-      border: 1px solid #64748b;
-      padding: 4px 6px;
-      font-size: 8.5pt;
-      line-height: 1.3;
-    }
-    .th-emerald {
-      border: 1px solid #64748b;
-      background-color: #065f46;
-      color: #ffffff;
-      font-weight: 700;
-      padding: 5px 6px;
-      font-size: 8.5pt;
-    }
-    .th-soft {
-      border: 1px solid #64748b;
-      background-color: #ecfdf5;
-      color: #0f172a;
-      font-weight: 700;
-      padding: 4px 6px;
-      font-size: 8.5pt;
-    }
-    .section-title {
-      font-size: 8.5pt;
-      font-weight: 700;
-      color: #064e3b;
-      text-transform: uppercase;
-      margin: 8px 0 4px 0;
-    }
-  </style>
-</head>
-<body>
+  return `
   <div class="Section1">
     <!-- KOP SEKOLAH -->
     <table style="border-bottom: 3px double #064e3b; margin-bottom: 8px;">
@@ -431,24 +454,76 @@ export function exportRaportToWord(payload: WordExportPayload): void {
         </td>
       </tr>
     </table>
-  </div>
+  </div>`;
+}
+
+function wrapWordDocumentHtml(title: string, bodyContent: string): string {
+  return `
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  ${WORD_RAPORT_STYLES}
+</head>
+<body>
+  ${bodyContent}
 </body>
 </html>`;
+}
 
+function triggerWordDownload(filename: string, html: string): void {
   const blob = new Blob(['\uFEFF', html], {
     type: 'application/msword;charset=utf-8',
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute(
-    'download',
-    `Raport_PAI_${sanitizeFilename(student.nama)}_Kelas_${kelas}_F4.doc`
-  );
+  link.setAttribute('download', filename);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export function exportRaportToWord(payload: WordExportPayload): void {
+  const sectionHtml = buildRaportSectionHtml(payload);
+  const html = wrapWordDocumentHtml(
+    `Raport PAI - ${payload.student.nama}`,
+    sectionHtml
+  );
+  triggerWordDownload(
+    `Raport_PAI_${sanitizeFilename(payload.student.nama)}_Kelas_${payload.kelas}_F4.doc`,
+    html
+  );
+}
+
+export function exportAllRaportToWord(
+  payloads: WordExportPayload[],
+  kelas: KelasLevel
+): void {
+  if (payloads.length === 0) return;
+  const combinedSections = payloads
+    .map((p) => buildRaportSectionHtml(p))
+    .join('\n<br clear="all" style="page-break-before:always;" />\n');
+  const html = wrapWordDocumentHtml(
+    `Raport PAI Semua Siswa Kelas ${kelas}`,
+    combinedSections
+  );
+  triggerWordDownload(
+    `Raport_PAI_Semua_Siswa_Kelas_${kelas}_F4.doc`,
+    html
+  );
 }
 
 export interface RekapExportRow {
