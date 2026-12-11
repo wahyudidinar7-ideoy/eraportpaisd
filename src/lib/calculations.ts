@@ -163,49 +163,213 @@ export function cleanTPPhrase(bunyi: string): string {
   return cleaned;
 }
 
-function joinIndonesianList(items: string[]): string {
+function joinIndonesianList(items: string[], connector: 'dan' | 'serta' | 'maupun' = 'dan'): string {
   if (items.length === 0) return '';
   if (items.length === 1) return items[0];
-  if (items.length === 2) return `${items[0]} dan ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')}, dan ${items[items.length - 1]}`;
+  if (items.length === 2) return `${items[0]} ${connector} ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, ${connector} ${items[items.length - 1]}`;
+}
+
+function getStudentSeed(name: string, score: number): number {
+  let hash = Math.abs(Math.round(score)) + 7;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+function getTPNumericScore(
+  tp: TujuanPembelajaran,
+  assessment?: StudentAssessmentRecord
+): number | null {
+  const val = assessment?.tpResults[tp.id]?.score;
+  return val !== null && val !== undefined && !Number.isNaN(val) ? val : null;
 }
 
 export function generateAutoDescription(
   studentName: string,
-  metrics: StudentComputedMetrics
+  metrics: StudentComputedMetrics,
+  assessment?: StudentAssessmentRecord
 ): StudentDescription {
-  const { totalTP, achievedTPs, unachievedTPs, predikat } = metrics;
+  const { totalTP, achievedTPs, unachievedTPs, finalScore } = metrics;
 
   if (totalTP === 0) {
     return {
-      capaianTertinggi: `Belum ada Tujuan Pembelajaran yang ditetapkan untuk kelas ini.`,
+      capaianTertinggi: 'Belum ada Tujuan Pembelajaran yang ditetapkan untuk kelas ini.',
       perluDitingkatkan: '',
       isManual: false,
     };
   }
 
-  if (unachievedTPs.length === 0 && achievedTPs.length > 0) {
-    return {
-      capaianTertinggi: `Ananda ${studentName} telah mencapai semua Tujuan Pembelajaran dengan sangat baik. Pertahankan.`,
-      perluDitingkatkan:
-        'Pertahankan seluruh capaian pembelajaran pada semua elemen PAI & BP.',
-      isManual: false,
-    };
+  const seed = getStudentSeed(studentName, finalScore);
+  const connectors: Array<'dan' | 'serta' | 'maupun'> = ['serta', 'dan', 'maupun'];
+  const connectorTop = connectors[seed % connectors.length];
+  const connectorLow = connectors[(seed + 1) % connectors.length];
+
+  // Urutkan TP tercapai berdasarkan nilai tertinggi (jika ada nilai angka), atau rotasi unik per siswa
+  const rankedAchieved = [...achievedTPs].sort((a, b) => {
+    const scoreA = getTPNumericScore(a, assessment);
+    const scoreB = getTPNumericScore(b, assessment);
+    if (scoreA !== null && scoreB !== null && scoreA !== scoreB) {
+      return scoreB - scoreA;
+    }
+    return 0;
+  });
+
+  // Jika semua skor sama atau mode checklist, rotasi urutan agar sorotan TP antar siswa tidak seragam
+  if (
+    rankedAchieved.length > 2 &&
+    rankedAchieved.every(
+      (tp) => getTPNumericScore(tp, assessment) === getTPNumericScore(rankedAchieved[0], assessment)
+    )
+  ) {
+    const shift = seed % rankedAchieved.length;
+    const rotated = [
+      ...rankedAchieved.slice(shift),
+      ...rankedAchieved.slice(0, shift),
+    ];
+    rankedAchieved.splice(0, rankedAchieved.length, ...rotated);
   }
 
-  const predikatText =
-    predikat === 'Perlu Bimbingan' ? 'Cukup' : predikat;
+  // Urutkan TP belum tercapai berdasarkan nilai terendah terlebih dahulu
+  const rankedUnachieved = [...unachievedTPs].sort((a, b) => {
+    const scoreA = getTPNumericScore(a, assessment) ?? 0;
+    const scoreB = getTPNumericScore(b, assessment) ?? 0;
+    return scoreA - scoreB;
+  });
 
-  const topAchieved = achievedTPs.slice(0, 3).map((tp) => cleanTPPhrase(tp.bunyi));
-  const capaianTertinggi =
-    achievedTPs.length > 0
-      ? `Ananda ${studentName} telah menunjukkan capaian yang ${predikatText} dalam mata pelajaran PAI & BP. Ananda telah tercapai dalam ${joinIndonesianList(topAchieved)}.`
-      : `Ananda ${studentName} masih memerlukan pendampingan awal dalam mata pelajaran PAI & BP.`;
+  // Pilih 2 TP teratas dari elemen berbeda jika tersedia agar lebih kaya dan variatif
+  const selectedTopTPs: TujuanPembelajaran[] = [];
+  const usedElements = new Set<string>();
+  for (const tp of rankedAchieved) {
+    if (!usedElements.has(tp.elemen)) {
+      selectedTopTPs.push(tp);
+      usedElements.add(tp.elemen);
+    }
+    if (selectedTopTPs.length >= 2) break;
+  }
+  for (const tp of rankedAchieved) {
+    if (selectedTopTPs.length >= 2) break;
+    if (!selectedTopTPs.some((item) => item.id === tp.id)) {
+      selectedTopTPs.push(tp);
+    }
+  }
 
-  const unachievedPhrases = unachievedTPs
-    .slice(0, 4)
-    .map((tp) => cleanTPPhrase(tp.bunyi));
-  const perluDitingkatkan = `Ananda perlu meningkatkan capaian pada ${joinIndonesianList(unachievedPhrases)}.`;
+  const topPhrases = joinIndonesianList(
+    selectedTopTPs.map((tp) => cleanTPPhrase(tp.bunyi)),
+    connectorTop
+  );
+  const topElemens = joinIndonesianList(
+    Array.from(new Set(selectedTopTPs.map((tp) => tp.elemen))),
+    'dan'
+  );
+
+  // Tentukan capaian tertinggi sesuai rentang nilai (90-100, 80-89, 70-79, <70)
+  let capaianTertinggi = '';
+  if (achievedTPs.length === 0) {
+    capaianTertinggi = `Ananda ${studentName} masih memerlukan pendampingan awal untuk mulai menguasai kompetensi dasar PAI & BP.`;
+  } else if (finalScore >= 90) {
+    const templates = [
+      `Menunjukkan penguasaan yang sangat baik dalam ${topPhrases} pada elemen ${topElemens}.`,
+      `Ananda ${studentName} tampil menonjol dan sangat cakap dalam ${topPhrases} (elemen ${topElemens}).`,
+      `Mencapai ketuntasan optimal dengan hasil sangat baik dalam ${topPhrases} serta konsisten mengamalkannya.`,
+      `Menunjukkan pemahaman mendalam dan keterampilan yang sangat baik dalam ${topPhrases}.`,
+    ];
+    capaianTertinggi = templates[seed % templates.length];
+  } else if (finalScore >= 80) {
+    const templates = [
+      `Menunjukkan penguasaan yang baik dan mantap dalam ${topPhrases} pada elemen ${topElemens}.`,
+      `Ananda ${studentName} mampu menguasai dengan baik kompetensi dalam ${topPhrases}.`,
+      `Memiliki capaian yang baik serta konsisten dalam ${topPhrases} pada elemen ${topElemens}.`,
+      `Menunjukkan perkembangan positif dan penguasaan yang baik dalam ${topPhrases}.`,
+    ];
+    capaianTertinggi = templates[seed % templates.length];
+  } else if (finalScore >= 70) {
+    const templates = [
+      `Menunjukkan capaian yang cukup baik dalam ${topPhrases}, khususnya pada elemen ${topElemens}.`,
+      `Ananda ${studentName} telah memenuhi ketuntasan cukup baik dalam ${topPhrases}.`,
+      `Mulai menguasai kompetensi dasar secara cukup baik dalam ${topPhrases}.`,
+    ];
+    capaianTertinggi = templates[seed % templates.length];
+  } else {
+    const templates = [
+      `Menunjukkan kemampuan awal yang positif dalam ${topPhrases}, meski masih memerlukan bimbingan berkelanjutan.`,
+      `Ananda ${studentName} mulai memahami sebagian materi dalam ${topPhrases} dan perlu terus didampingi.`,
+    ];
+    capaianTertinggi = templates[seed % templates.length];
+  }
+
+  // Tentukan aspek yang perlu ditingkatkan sesuai kondisi TP & rentang nilai
+  let perluDitingkatkan = '';
+  if (rankedUnachieved.length > 0) {
+    const focusLow = rankedUnachieved.slice(0, 2);
+    const lowPhrases = joinIndonesianList(
+      focusLow.map((tp) => cleanTPPhrase(tp.bunyi)),
+      connectorLow
+    );
+    const lowElemen = joinIndonesianList(
+      Array.from(new Set(focusLow.map((tp) => tp.elemen))),
+      'dan'
+    );
+
+    if (finalScore >= 80) {
+      const templates = [
+        `Perlu latihan terarah dan penguatan lanjutan dalam ${lowPhrases} pada elemen ${lowElemen}.`,
+        `Masih perlu pendampingan khusus agar lebih terampil dalam ${lowPhrases} (elemen ${lowElemen}).`,
+      ];
+      perluDitingkatkan = templates[(seed + 1) % templates.length];
+    } else if (finalScore >= 70) {
+      const templates = [
+        `Perlu bimbingan dan latihan rutin dalam ${lowPhrases} pada elemen ${lowElemen}.`,
+        `Memerlukan pendampingan bertahap serta pembiasaan praktik dalam ${lowPhrases}.`,
+        `Perlu pengulangan materi dan latihan terstruktur dalam ${lowPhrases} agar mencapai ketuntasan penuh.`,
+      ];
+      perluDitingkatkan = templates[(seed + 2) % templates.length];
+    } else {
+      const templates = [
+        `Perlu bimbingan intensif dan latihan rutin dalam ${lowPhrases} pada elemen ${lowElemen}.`,
+        `Sangat memerlukan pendampingan berkala bersama guru dan orang tua dalam ${lowPhrases}.`,
+      ];
+      perluDitingkatkan = templates[(seed + 1) % templates.length];
+    }
+  } else {
+    // Semua TP tercapai: cari TP/elemen dengan nilai paling rendah di antara miliknya untuk penguatan/pengayaan spesifik
+    const allSortedLow = [...achievedTPs].sort((a, b) => {
+      const scoreA = getTPNumericScore(a, assessment) ?? 100;
+      const scoreB = getTPNumericScore(b, assessment) ?? 100;
+      return scoreA - scoreB;
+    });
+    const pickIdx =
+      allSortedLow.length > 1 &&
+      getTPNumericScore(allSortedLow[0], assessment) ===
+        getTPNumericScore(allSortedLow[1], assessment)
+        ? seed % allSortedLow.length
+        : 0;
+    const focusTP = allSortedLow[pickIdx] ?? achievedTPs[achievedTPs.length - 1];
+    const focusPhrase = cleanTPPhrase(focusTP.bunyi);
+
+    if (finalScore >= 90) {
+      const templates = [
+        `Pertahankan prestasi serta terus perkaya pemahaman pada elemen ${focusTP.elemen}, khususnya dalam ${focusPhrase}.`,
+        `Perlu pembiasaan berkelanjutan dan pendalaman materi lanjutan dalam ${focusPhrase} agar capaian tetap unggul.`,
+        `Terus kembangkan keteladanan serta pengayaan mandiri pada elemen ${focusTP.elemen} terkait ${focusPhrase}.`,
+      ];
+      perluDitingkatkan = templates[seed % templates.length];
+    } else if (finalScore >= 80) {
+      const templates = [
+        `Perlu latihan penguatan dan ketelitian lebih lanjut dalam ${focusPhrase} pada elemen ${focusTP.elemen} agar meraih hasil sangat baik.`,
+        `Perlu pemantapan rutin dalam ${focusPhrase} supaya penguasaan pada elemen ${focusTP.elemen} semakin optimal.`,
+        `Disarankan memperbanyak latihan mandiri terkait ${focusPhrase} agar capaian meningkat ke kategori sangat baik.`,
+      ];
+      perluDitingkatkan = templates[seed % templates.length];
+    } else {
+      const templates = [
+        `Perlu bimbingan dan latihan rutin dalam ${focusPhrase} pada elemen ${focusTP.elemen} agar pemahaman semakin mantap.`,
+        `Memerlukan pengulangan dan pendampingan berkala terkait ${focusPhrase} untuk memperkuat ketuntasan belajar.`,
+      ];
+      perluDitingkatkan = templates[seed % templates.length];
+    }
+  }
 
   return {
     capaianTertinggi,

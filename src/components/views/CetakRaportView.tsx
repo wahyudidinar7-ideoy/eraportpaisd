@@ -557,7 +557,7 @@ export function CetakRaportView({
       assessment,
       db.penilaianMode
     );
-    const autoDesc = generateAutoDescription(stu.nama, metrics);
+    const autoDesc = generateAutoDescription(stu.nama, metrics, assessment);
     const deskripsi =
       assessment?.deskripsi?.capaianTertinggi ||
       assessment?.deskripsi?.perluDitingkatkan

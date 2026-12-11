@@ -90,7 +90,7 @@ export default function App() {
     );
     return {
       ...updatedAssessment,
-      deskripsi: generateAutoDescription(student.nama, metrics),
+      deskripsi: generateAutoDescription(student.nama, metrics, updatedAssessment),
     };
   };
 
@@ -378,7 +378,7 @@ export default function App() {
         );
         nextAssessments[student.id] = {
           ...current,
-          deskripsi: generateAutoDescription(student.nama, metrics),
+          deskripsi: generateAutoDescription(student.nama, metrics, current),
         };
       }
 

@@ -461,9 +461,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
     },
     deskripsi: {
       capaianTertinggi:
-        'Ananda Ahmad Fauzan Pratama telah mencapai semua Tujuan Pembelajaran dengan sangat baik. Pertahankan.',
+        'Menunjukkan penguasaan yang sangat baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air serta membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
       perluDitingkatkan:
-        'Pertahankan seluruh capaian pembelajaran pada semua elemen PAI & BP.',
+        'Pertahankan prestasi serta terus perkaya pemahaman pada elemen Akidah dan Fikih, khususnya dalam menjelaskan makna Asmaulhusna dan ketentuan tanda-tanda balig secara mandiri.',
     },
     extra: {
       attendance: { sakit: 1, izin: 0, alpa: 0 },
@@ -507,9 +507,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
     },
     deskripsi: {
       capaianTertinggi:
-        'Ananda Siti Aisyah Rahmawati telah mencapai semua Tujuan Pembelajaran dengan sangat baik. Pertahankan.',
+        'Menunjukkan penguasaan yang baik dan mantap dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air maupun membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
       perluDitingkatkan:
-        'Pertahankan seluruh capaian pembelajaran pada semua elemen PAI & BP.',
+        'Perlu latihan penguatan dan ketelitian lebih lanjut dalam menjelaskan ketentuan tanda-tanda balig dan kewajiban salat fardu secara mandiri pada elemen Fikih agar meraih hasil sangat baik.',
     },
     extra: {
       attendance: { sakit: 0, izin: 1, alpa: 0 },
@@ -547,9 +547,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
     },
     deskripsi: {
       capaianTertinggi:
-        'Ananda Muhammad Rizky Maulana telah menunjukkan capaian yang Cukup dalam mata pelajaran PAI & BP. Ananda telah tercapai dalam membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil, menjelaskan makna Asmaulhusna al-Mālik, al-‘Azīz, al-Quddūs, as-Salām, dan al-Mu’min, dan menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air.',
+        'Menunjukkan capaian yang cukup baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air serta membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
       perluDitingkatkan:
-        'Ananda perlu meningkatkan capaian pada menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13 dan hadis tentang keragaman serta menjaga ukhuwah dan menjelaskan ketentuan tanda-tanda balig dan kewajiban salat fardu secara mandiri.',
+        'Perlu bimbingan dan latihan rutin dalam menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13 dan hadis tentang keragaman serta menjelaskan ketentuan tanda-tanda balig dan kewajiban salat fardu.',
     },
     extra: {
       attendance: { sakit: 2, izin: 1, alpa: 0 },
@@ -587,9 +587,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
     },
     deskripsi: {
       capaianTertinggi:
-        'Ananda Zahra Putri Khairunnisa telah menunjukkan capaian yang Baik dalam mata pelajaran PAI & BP. Ananda telah tercapai dalam membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil, menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13 dan hadis tentang keragaman serta menjaga ukhuwah, dan menjelaskan makna Asmaulhusna al-Mālik, al-‘Azīz, al-Quddūs, as-Salām, dan al-Mu’min.',
+        'Memiliki capaian yang baik serta konsisten dalam membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil dan mempraktikkan salat fardu, salat Jumat, dan salat sunah Duha dengan benar.',
       perluDitingkatkan:
-        'Ananda perlu meningkatkan capaian pada menceritakan peristiwa hijrah Nabi Muhammad SAW ke Madinah serta hikmah persaudaraan kaum Muhajirin dan Ansar.',
+        'Masih perlu pendampingan khusus agar lebih terampil dalam menceritakan peristiwa hijrah Nabi Muhammad SAW ke Madinah serta hikmah persaudaraan kaum Muhajirin dan Ansar (elemen Sejarah Peradaban Islam).',
     },
     extra: {
       attendance: { sakit: 0, izin: 0, alpa: 0 },
@@ -627,9 +627,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
     },
     deskripsi: {
       capaianTertinggi:
-        'Ananda Bima Aditya Nugroho telah menunjukkan capaian yang Cukup dalam mata pelajaran PAI & BP. Ananda telah tercapai dalam menjelaskan makna Asmaulhusna al-Mālik, al-‘Azīz, al-Quddūs, as-Salām, dan al-Mu’min, memahami makna iman kepada rasul-rasul Allah SWT dan sifat-sifatnya, dan menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air.',
+        'Mulai menguasai kompetensi dasar secara cukup baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air maupun memahami makna iman kepada rasul-rasul Allah SWT dan sifat-sifatnya.',
       perluDitingkatkan:
-        'Ananda perlu meningkatkan capaian pada membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil, menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13 dan hadis tentang keragaman serta menjaga ukhuwah, menjelaskan ketentuan tanda-tanda balig dan kewajiban salat fardu secara mandiri, dan mempraktikkan salat fardu, salat Jumat, dan salat sunah Duha dengan benar.',
+        'Memerlukan pendampingan bertahap serta pembiasaan praktik dalam menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13, kelancaran membaca ayat Al-Qur’an, serta ketertiban praktik salat fardu.',
     },
     extra: {
       attendance: { sakit: 1, izin: 2, alpa: 1 },
