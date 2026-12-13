@@ -470,7 +470,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
         },
         {
           id: 'eks-2',
-          kegiatan: 'Pramuka',
+          kegiatan: "Baca Tulis Al Qur'an (BTA)",
           predikat: 'Baik',
           keterangan: 'Aktif dan disiplin dalam kegiatan latihan mingguan.',
         },
@@ -538,9 +538,9 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       ekstrakurikuler: [
         {
           id: 'eks-1',
-          kegiatan: 'Pramuka',
+          kegiatan: "Baca Tulis Al Qur'an (BTA)",
           predikat: 'Baik',
-          keterangan: 'Berpartisipasi aktif dalam kegiatan kepramukaan.',
+          keterangan: "Berpartisipasi aktif dalam kegiatan Baca Tulis Al Qur'an (BTA).",
         },
       ],
       catatanGuruPAI:

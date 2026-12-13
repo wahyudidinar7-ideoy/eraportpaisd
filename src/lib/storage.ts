@@ -16,11 +16,29 @@ export function normalizeAssessments(
     if (!item || typeof item !== 'object') continue;
     const base = createEmptyAssessment();
     const unified = resolveUnifiedSumatif(item);
+    const extra = item.extra ?? base.extra;
+    const migratedExtra = {
+      ...extra,
+      ekstrakurikuler: Array.isArray(extra.ekstrakurikuler)
+        ? extra.ekstrakurikuler.map((eks) =>
+            eks.kegiatan.trim().toLowerCase() === 'pramuka'
+              ? {
+                  ...eks,
+                  kegiatan: "Baca Tulis Al Qur'an (BTA)",
+                  keterangan:
+                    eks.keterangan === 'Berpartisipasi aktif dalam kegiatan kepramukaan.'
+                      ? "Berpartisipasi aktif dalam kegiatan Baca Tulis Al Qur'an (BTA)."
+                      : eks.keterangan,
+                }
+              : eks
+          )
+        : base.extra.ekstrakurikuler,
+    };
     normalized[studentId] = {
       tpResults: item.tpResults ?? base.tpResults,
       sumatif: unified,
       deskripsi: item.deskripsi ?? base.deskripsi,
-      extra: item.extra ?? base.extra,
+      extra: migratedExtra,
     };
   }
   return normalized;

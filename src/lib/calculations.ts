@@ -15,7 +15,7 @@ export function createEmptyExtra(): StudentReportExtra {
     ekstrakurikuler: [
       {
         id: 'eks-default-1',
-        kegiatan: 'Pramuka',
+        kegiatan: "Baca Tulis Al Qur'an (BTA)",
         predikat: 'Baik',
         keterangan: 'Mengikuti kegiatan dengan tertib.',
       },

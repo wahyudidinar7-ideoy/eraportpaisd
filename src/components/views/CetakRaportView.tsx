@@ -952,7 +952,7 @@ export function CetakRaportView({
                             e.target.value
                           )
                         }
-                        placeholder="Nama kegiatan (mis. Tahfidz)"
+                        placeholder="Nama kegiatan (mis. Baca Tulis Al Qur'an (BTA))"
                       />
                     </div>
                     <div className="sm:col-span-3">
