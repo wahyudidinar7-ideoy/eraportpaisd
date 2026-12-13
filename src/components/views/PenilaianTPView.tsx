@@ -24,10 +24,10 @@ import { getActiveElemenForKelas } from '@/src/data/defaultCurriculum';
 import {
   calculateStudentMetrics,
   isTPAchieved,
+  resolveUnifiedSumatif,
 } from '@/src/lib/calculations';
 import type {
   AppDatabase,
-  ElemenPAI,
   KelasLevel,
   PenilaianMode,
   StudentDescription,
@@ -42,7 +42,6 @@ interface PenilaianTPViewProps {
   onMarkAllAchieved: (studentId: string, kelas: KelasLevel) => void;
   onChangeSumatif: (
     studentId: string,
-    elemen: ElemenPAI,
     field: 'sts' | 'sas',
     value: number | null
   ) => void;
@@ -110,7 +109,7 @@ export function PenilaianTPView({
             Penilaian Berbasis TP — Kelas {kelas}
           </h1>
           <p className="text-sm text-slate-500">
-            Input ketercapaian setiap Tujuan Pembelajaran, nilai sumatif STS/SAS per elemen, serta deskripsi raport otomatis
+            Input ketercapaian setiap Tujuan Pembelajaran, nilai sumatif STS & SAS, serta deskripsi raport otomatis
           </p>
         </div>
 
@@ -166,7 +165,7 @@ export function PenilaianTPView({
             }`}
           >
             <Calculator className="h-4 w-4" />
-            Sumatif Elemen (STS & SAS)
+            Sumatif (STS & SAS)
           </button>
           <button
             type="button"
@@ -455,13 +454,13 @@ export function PenilaianTPView({
         </Card>
       )}
 
-      {/* TAB 2: SUMATIF PER ELEMEN (STS & SAS) */}
+      {/* TAB 2: SUMATIF (STS & SAS) */}
       {classStudents.length > 0 && classTPs.length > 0 && subTab === 'sumatif' && (
         <Card>
           <CardHeader>
-            <CardTitle>Penilaian Sumatif per Elemen (STS & SAS)</CardTitle>
+            <CardTitle>Penilaian Sumatif (STS & SAS)</CardTitle>
             <CardDescription>
-              Masukkan nilai Sumatif Tengah Semester (STS) dan Sumatif Akhir Semester (SAS) per elemen aktif untuk digabungkan dalam Nilai Akhir PAI (pada Mode Nilai TP).
+              Masukkan satu nilai Sumatif Tengah Semester (STS) dan satu nilai Sumatif Akhir Semester (SAS) per peserta didik untuk digabungkan dalam Nilai Akhir PAI (pada Mode Nilai TP).
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -469,126 +468,128 @@ export function PenilaianTPView({
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
                   <tr>
-                    <th className="py-3 px-4 font-semibold min-w-[210px] border-r border-slate-200">
+                    <th className="py-3 px-4 font-semibold w-12 text-center border-r border-slate-200">
+                      No
+                    </th>
+                    <th className="py-3 px-4 font-semibold min-w-[220px] border-r border-slate-200">
                       Nama Peserta Didik
                     </th>
-                    {activeElemen.map((el) => (
-                      <th
-                        key={el}
-                        colSpan={2}
-                        className="py-2.5 px-3 font-semibold text-center border-r border-slate-200"
-                      >
-                        {el}
-                      </th>
-                    ))}
-                    <th className="py-3 px-3 font-semibold text-center bg-emerald-50/50">
-                      Rata-rata Sumatif
+                    <th className="py-3 px-3 font-semibold text-center border-r border-slate-200">
+                      Rata-rata TP
+                    </th>
+                    <th className="py-3 px-4 font-semibold text-center border-r border-slate-200">
+                      <div>Nilai STS</div>
+                      <div className="text-[10px] font-normal text-slate-500">
+                        Sumatif Tengah Semester
+                      </div>
+                    </th>
+                    <th className="py-3 px-4 font-semibold text-center border-r border-slate-200">
+                      <div>Nilai SAS</div>
+                      <div className="text-[10px] font-normal text-slate-500">
+                        Sumatif Akhir Semester
+                      </div>
+                    </th>
+                    <th className="py-3 px-3 font-semibold text-center bg-emerald-50/50 border-r border-emerald-100">
+                      <div>Rata-rata Sumatif</div>
+                      <div className="text-[10px] font-normal text-slate-500">
+                        (STS + SAS) / 2
+                      </div>
+                    </th>
+                    <th className="py-3 px-3 font-semibold text-center bg-emerald-50/50 border-r border-emerald-100">
+                      <div>Nilai Akhir PAI</div>
+                      <div className="text-[10px] font-normal text-slate-500">
+                        Otomatis
+                      </div>
                     </th>
                     <th className="py-3 px-3 font-semibold text-center bg-emerald-50/50">
-                      Nilai Akhir PAI
-                    </th>
-                  </tr>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] text-slate-500">
-                    <th className="py-1.5 px-4 border-r border-slate-200"></th>
-                    {activeElemen.map((el) => (
-                      <th
-                        key={`${el}-sub`}
-                        colSpan={2}
-                        className="py-1.5 px-2 border-r border-slate-200"
-                      >
-                        <div className="grid grid-cols-2 text-center">
-                          <span>STS</span>
-                          <span>SAS</span>
-                        </div>
-                      </th>
-                    ))}
-                    <th className="py-1.5 px-3 text-center bg-emerald-50/50">
-                      (STS+SAS)/2
-                    </th>
-                    <th className="py-1.5 px-3 text-center bg-emerald-50/50">
-                      Otomatis
+                      Predikat
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {studentComputedList.map(({ student, assessment, metrics }) => (
-                    <tr key={student.id} className="hover:bg-slate-50/50">
-                      <td className="py-3 px-4 font-semibold text-sm text-slate-900 border-r border-slate-200">
-                        {student.nama}
-                      </td>
-                      {activeElemen.map((el) => {
-                        const sumatif = assessment?.sumatifByElemen?.[el];
-                        return (
-                          <td
-                            key={`${student.id}-${el}`}
-                            colSpan={2}
-                            className="py-2.5 px-2 border-r border-slate-200"
+                  {studentComputedList.map(({ student, assessment, metrics }, idx) => {
+                    const sumatif = resolveUnifiedSumatif(assessment, activeElemen);
+                    return (
+                      <tr key={student.id} className="hover:bg-slate-50/50">
+                        <td className="py-3 px-4 text-center text-slate-500 tabular-nums border-r border-slate-200">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-sm text-slate-900 border-r border-slate-200">
+                          <div>{student.nama}</div>
+                          <div className="text-[11px] font-normal text-slate-500 tabular-nums">
+                            {metrics.achievedCount}/{metrics.totalTP} TP Tercapai ({metrics.percentage}%)
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-center font-medium text-slate-700 border-r border-slate-200 tabular-nums">
+                          {metrics.avgTPScore !== null ? metrics.avgTPScore : '-'}
+                        </td>
+                        <td className="py-2.5 px-4 text-center border-r border-slate-200">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`STS ${student.nama}`}
+                            value={sumatif.sts !== null ? sumatif.sts : ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onChangeSumatif(
+                                student.id,
+                                'sts',
+                                val === ''
+                                  ? null
+                                  : Math.max(0, Math.min(100, Number(val)))
+                              );
+                            }}
+                            placeholder="0–100"
+                            className="w-24 h-9 text-center px-2 mx-auto tabular-nums font-semibold"
+                          />
+                        </td>
+                        <td className="py-2.5 px-4 text-center border-r border-slate-200">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`SAS ${student.nama}`}
+                            value={sumatif.sas !== null ? sumatif.sas : ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onChangeSumatif(
+                                student.id,
+                                'sas',
+                                val === ''
+                                  ? null
+                                  : Math.max(0, Math.min(100, Number(val)))
+                              );
+                            }}
+                            placeholder="0–100"
+                            className="w-24 h-9 text-center px-2 mx-auto tabular-nums font-semibold"
+                          />
+                        </td>
+                        <td className="py-3 px-3 text-center font-semibold text-slate-800 bg-emerald-50/30 border-r border-emerald-100 tabular-nums">
+                          {metrics.avgSumatifScore !== null
+                            ? metrics.avgSumatifScore
+                            : '-'}
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-base text-emerald-800 bg-emerald-50/30 border-r border-emerald-100 tabular-nums">
+                          {metrics.finalScore}
+                        </td>
+                        <td className="py-3 px-3 text-center bg-emerald-50/30">
+                          <span
+                            className={`text-xs font-semibold ${
+                              metrics.predikat === 'Sangat Baik' ||
+                              metrics.predikat === 'Baik'
+                                ? 'text-emerald-800'
+                                : metrics.predikat === 'Cukup'
+                                ? 'text-amber-700'
+                                : 'text-red-700'
+                            }`}
                           >
-                            <div className="flex items-center justify-center gap-1.5">
-                              <Input
-                                type="number"
-                                min={0}
-                                max={100}
-                                aria-label={`STS ${el} ${student.nama}`}
-                                value={
-                                  sumatif?.sts !== null &&
-                                  sumatif?.sts !== undefined
-                                    ? sumatif.sts
-                                    : ''
-                                }
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  onChangeSumatif(
-                                    student.id,
-                                    el,
-                                    'sts',
-                                    val === ''
-                                      ? null
-                                      : Math.max(0, Math.min(100, Number(val)))
-                                  );
-                                }}
-                                placeholder="STS"
-                                className="w-16 h-9 text-center px-1.5 tabular-nums"
-                              />
-                              <Input
-                                type="number"
-                                min={0}
-                                max={100}
-                                aria-label={`SAS ${el} ${student.nama}`}
-                                value={
-                                  sumatif?.sas !== null &&
-                                  sumatif?.sas !== undefined
-                                    ? sumatif.sas
-                                    : ''
-                                }
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  onChangeSumatif(
-                                    student.id,
-                                    el,
-                                    'sas',
-                                    val === ''
-                                      ? null
-                                      : Math.max(0, Math.min(100, Number(val)))
-                                  );
-                                }}
-                                placeholder="SAS"
-                                className="w-16 h-9 text-center px-1.5 tabular-nums"
-                              />
-                            </div>
-                          </td>
-                        );
-                      })}
-                      <td className="py-3 px-3 text-center font-semibold text-slate-800 bg-emerald-50/30 tabular-nums">
-                        {metrics.avgSumatifScore !== null
-                          ? metrics.avgSumatifScore
-                          : '-'}
-                      </td>
-                      <td className="py-3 px-3 text-center font-bold text-base text-emerald-800 bg-emerald-50/30 tabular-nums">
-                        {metrics.finalScore}
-                      </td>
-                    </tr>
-                  ))}
+                            {metrics.predikat}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

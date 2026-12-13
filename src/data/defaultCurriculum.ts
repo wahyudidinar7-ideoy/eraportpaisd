@@ -452,13 +452,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       'tp-4-7': { achieved: true, score: 92 },
       'tp-4-8': { achieved: true, score: 90 },
     },
-    sumatifByElemen: {
-      "Al-Qur'an-Hadis": { sts: 90, sas: 92 },
-      Akidah: { sts: 91, sas: 93 },
-      Akhlak: { sts: 93, sas: 95 },
-      Fikih: { sts: 88, sas: 91 },
-      'Sejarah Peradaban Islam': { sts: 89, sas: 91 },
-    },
+    sumatif: { sts: 90, sas: 92 },
     deskripsi: {
       capaianTertinggi:
         'Menunjukkan penguasaan yang sangat baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air serta membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
@@ -498,13 +492,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       'tp-4-7': { achieved: true, score: 87 },
       'tp-4-8': { achieved: true, score: 85 },
     },
-    sumatifByElemen: {
-      "Al-Qur'an-Hadis": { sts: 86, sas: 88 },
-      Akidah: { sts: 85, sas: 87 },
-      Akhlak: { sts: 88, sas: 91 },
-      Fikih: { sts: 83, sas: 86 },
-      'Sejarah Peradaban Islam': { sts: 84, sas: 87 },
-    },
+    sumatif: { sts: 85, sas: 88 },
     deskripsi: {
       capaianTertinggi:
         'Menunjukkan penguasaan yang baik dan mantap dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air maupun membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
@@ -538,13 +526,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       'tp-4-7': { achieved: true, score: 79 },
       'tp-4-8': { achieved: true, score: 81 },
     },
-    sumatifByElemen: {
-      "Al-Qur'an-Hadis": { sts: 76, sas: 78 },
-      Akidah: { sts: 79, sas: 81 },
-      Akhlak: { sts: 82, sas: 84 },
-      Fikih: { sts: 74, sas: 76 },
-      'Sejarah Peradaban Islam': { sts: 79, sas: 81 },
-    },
+    sumatif: { sts: 78, sas: 80 },
     deskripsi: {
       capaianTertinggi:
         'Menunjukkan capaian yang cukup baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air serta membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
@@ -578,13 +560,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       'tp-4-7': { achieved: true, score: 94 },
       'tp-4-8': { achieved: false, score: 71 },
     },
-    sumatifByElemen: {
-      "Al-Qur'an-Hadis": { sts: 93, sas: 95 },
-      Akidah: { sts: 90, sas: 92 },
-      Akhlak: { sts: 92, sas: 94 },
-      Fikih: { sts: 91, sas: 93 },
-      'Sejarah Peradaban Islam': { sts: 74, sas: 76 },
-    },
+    sumatif: { sts: 88, sas: 90 },
     deskripsi: {
       capaianTertinggi:
         'Memiliki capaian yang baik serta konsisten dalam membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil dan mempraktikkan salat fardu, salat Jumat, dan salat sunah Duha dengan benar.',
@@ -618,13 +594,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       'tp-4-7': { achieved: false, score: 70 },
       'tp-4-8': { achieved: true, score: 77 },
     },
-    sumatifByElemen: {
-      "Al-Qur'an-Hadis": { sts: 66, sas: 68 },
-      Akidah: { sts: 76, sas: 79 },
-      Akhlak: { sts: 79, sas: 81 },
-      Fikih: { sts: 68, sas: 71 },
-      'Sejarah Peradaban Islam': { sts: 75, sas: 78 },
-    },
+    sumatif: { sts: 73, sas: 75 },
     deskripsi: {
       capaianTertinggi:
         'Mulai menguasai kompetensi dasar secara cukup baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air maupun memahami makna iman kepada rasul-rasul Allah SWT dan sifat-sifatnya.',

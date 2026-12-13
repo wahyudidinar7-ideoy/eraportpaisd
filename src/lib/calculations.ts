@@ -28,13 +28,65 @@ export function createEmptyExtra(): StudentReportExtra {
 export function createEmptyAssessment(): StudentAssessmentRecord {
   return {
     tpResults: {},
-    sumatifByElemen: {},
+    sumatif: { sts: null, sas: null },
     deskripsi: {
       capaianTertinggi: '',
       perluDitingkatkan: '',
     },
     extra: createEmptyExtra(),
   };
+}
+
+export function resolveUnifiedSumatif(
+  assessment: Partial<StudentAssessmentRecord> | undefined,
+  activeElemen?: ElemenPAI[]
+): { sts: number | null; sas: number | null } {
+  if (assessment?.sumatif) {
+    const sts =
+      assessment.sumatif.sts !== null &&
+      assessment.sumatif.sts !== undefined &&
+      !Number.isNaN(assessment.sumatif.sts)
+        ? assessment.sumatif.sts
+        : null;
+    const sas =
+      assessment.sumatif.sas !== null &&
+      assessment.sumatif.sas !== undefined &&
+      !Number.isNaN(assessment.sumatif.sas)
+        ? assessment.sumatif.sas
+        : null;
+    return { sts, sas };
+  }
+
+  // Fallback migrasi dari data lama per elemen jika masih ada
+  if (assessment?.sumatifByElemen) {
+    const entries = activeElemen
+      ? activeElemen.map((el) => assessment.sumatifByElemen?.[el]).filter(Boolean)
+      : Object.values(assessment.sumatifByElemen).filter(Boolean);
+
+    const stsVals: number[] = [];
+    const sasVals: number[] = [];
+    for (const item of entries) {
+      if (!item) continue;
+      if (item.sts !== null && item.sts !== undefined && !Number.isNaN(item.sts)) {
+        stsVals.push(item.sts);
+      }
+      if (item.sas !== null && item.sas !== undefined && !Number.isNaN(item.sas)) {
+        sasVals.push(item.sas);
+      }
+    }
+    return {
+      sts:
+        stsVals.length > 0
+          ? Math.round(stsVals.reduce((a, b) => a + b, 0) / stsVals.length)
+          : null,
+      sas:
+        sasVals.length > 0
+          ? Math.round(sasVals.reduce((a, b) => a + b, 0) / sasVals.length)
+          : null,
+    };
+  }
+
+  return { sts: null, sas: null };
 }
 
 export function getPredikat(score: number): PredikatType {
@@ -94,27 +146,18 @@ export function calculateStudentMetrics(
         ) / 10
       : null;
 
-  const elemenAverages: number[] = [];
-  for (const el of activeElemen) {
-    const sumatif = assessment?.sumatifByElemen?.[el];
-    if (!sumatif) continue;
-    const hasSts = sumatif.sts !== null && sumatif.sts !== undefined && !Number.isNaN(sumatif.sts);
-    const hasSas = sumatif.sas !== null && sumatif.sas !== undefined && !Number.isNaN(sumatif.sas);
-    if (hasSts && hasSas) {
-      elemenAverages.push(((sumatif.sts as number) + (sumatif.sas as number)) / 2);
-    } else if (hasSts) {
-      elemenAverages.push(sumatif.sts as number);
-    } else if (hasSas) {
-      elemenAverages.push(sumatif.sas as number);
-    }
-  }
+  const { sts, sas } = resolveUnifiedSumatif(assessment, activeElemen);
+  const hasSts = sts !== null;
+  const hasSas = sas !== null;
 
-  const avgSumatifScore =
-    elemenAverages.length > 0
-      ? Math.round(
-          (elemenAverages.reduce((acc, val) => acc + val, 0) / elemenAverages.length) * 10
-        ) / 10
-      : null;
+  let avgSumatifScore: number | null = null;
+  if (hasSts && hasSas) {
+    avgSumatifScore = Math.round((((sts as number) + (sas as number)) / 2) * 10) / 10;
+  } else if (hasSts) {
+    avgSumatifScore = sts;
+  } else if (hasSas) {
+    avgSumatifScore = sas;
+  }
 
   let finalScore = 0;
   if (mode === 'checklist') {

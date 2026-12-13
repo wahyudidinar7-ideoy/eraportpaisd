@@ -66,10 +66,12 @@ export interface TPAssessmentItem {
   score: number | null;
 }
 
-export interface SumatifElemenScore {
+export interface SumatifScore {
   sts: number | null;
   sas: number | null;
 }
+
+export type SumatifElemenScore = SumatifScore;
 
 export interface StudentDescription {
   capaianTertinggi: string;
@@ -99,7 +101,8 @@ export interface StudentReportExtra {
 
 export interface StudentAssessmentRecord {
   tpResults: Record<string, TPAssessmentItem>;
-  sumatifByElemen: Partial<Record<ElemenPAI, SumatifElemenScore>>;
+  sumatif: SumatifScore;
+  sumatifByElemen?: Partial<Record<ElemenPAI, SumatifElemenScore>>;
   deskripsi: StudentDescription;
   extra: StudentReportExtra;
 }

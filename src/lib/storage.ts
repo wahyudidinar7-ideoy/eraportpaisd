@@ -1,8 +1,30 @@
 import { createInitialDatabase } from '@/src/data/defaultCurriculum';
-import type { AppDatabase } from '@/src/types/raport';
+import { createEmptyAssessment, resolveUnifiedSumatif } from '@/src/lib/calculations';
+import type { AppDatabase, StudentAssessmentRecord } from '@/src/types/raport';
 
 const STORAGE_KEY = 'eraport_pai_sd_cp020_2026_v1';
 const LEGACY_STORAGE_KEY = 'eraport_pai_sd_km_v1';
+
+export function normalizeAssessments(
+  rawAssessments: Record<string, Partial<StudentAssessmentRecord>> | undefined
+): Record<string, StudentAssessmentRecord> {
+  if (!rawAssessments || typeof rawAssessments !== 'object') {
+    return {};
+  }
+  const normalized: Record<string, StudentAssessmentRecord> = {};
+  for (const [studentId, item] of Object.entries(rawAssessments)) {
+    if (!item || typeof item !== 'object') continue;
+    const base = createEmptyAssessment();
+    const unified = resolveUnifiedSumatif(item);
+    normalized[studentId] = {
+      tpResults: item.tpResults ?? base.tpResults,
+      sumatif: unified,
+      deskripsi: item.deskripsi ?? base.deskripsi,
+      extra: item.extra ?? base.extra,
+    };
+  }
+  return normalized;
+}
 
 export function loadDatabase(): AppDatabase {
   if (typeof window === 'undefined') {
@@ -53,7 +75,7 @@ export function loadDatabase(): AppDatabase {
       students: Array.isArray(parsed.students) ? parsed.students : fallback.students,
       assessments:
         parsed.assessments && typeof parsed.assessments === 'object'
-          ? parsed.assessments
+          ? normalizeAssessments(parsed.assessments)
           : fallback.assessments,
     };
   } catch {

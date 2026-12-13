@@ -27,12 +27,12 @@ import {
 } from '@/src/lib/calculations';
 import {
   loadDatabase,
+  normalizeAssessments,
   resetDatabase,
   saveDatabase,
 } from '@/src/lib/storage';
 import type {
   AppDatabase,
-  ElemenPAI,
   KelasLevel,
   NavSection,
   PenilaianMode,
@@ -307,32 +307,28 @@ export default function App() {
 
   const handleChangeSumatif = (
     studentId: string,
-    elemen: ElemenPAI,
     field: 'sts' | 'sas',
     value: number | null
   ) => {
     setDb((prev) => {
       const current =
         prev.assessments[studentId] ?? createEmptyAssessment();
-      const prevEl = current.sumatifByElemen[elemen] ?? {
-        sts: null,
-        sas: null,
-      };
       const updatedAssessment: StudentAssessmentRecord = {
         ...current,
-        sumatifByElemen: {
-          ...current.sumatifByElemen,
-          [elemen]: {
-            ...prevEl,
-            [field]: value,
-          },
+        sumatif: {
+          ...current.sumatif,
+          [field]: value,
         },
       };
       return {
         ...prev,
         assessments: {
           ...prev.assessments,
-          [studentId]: updatedAssessment,
+          [studentId]: syncStudentDescription(
+            prev,
+            studentId,
+            updatedAssessment
+          ),
         },
       };
     });
@@ -410,8 +406,12 @@ export default function App() {
   };
 
   const handleRestoreDatabase = (newDb: AppDatabase) => {
-    setDb(newDb);
-    saveDatabase(newDb);
+    const normalizedDb: AppDatabase = {
+      ...newDb,
+      assessments: normalizeAssessments(newDb.assessments),
+    };
+    setDb(normalizedDb);
+    saveDatabase(normalizedDb);
   };
 
   const handleResetAllData = () => {
