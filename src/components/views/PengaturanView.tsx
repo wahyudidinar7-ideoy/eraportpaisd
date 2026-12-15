@@ -7,6 +7,9 @@ import {
   RotateCcw,
   ImagePlus,
   Trash2,
+  FileDown,
+  FileText,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
@@ -18,7 +21,12 @@ import {
 } from '@/src/components/ui/card';
 import { Dialog } from '@/src/components/ui/dialog';
 import { Input, Label, Select } from '@/src/components/ui/form-controls';
-import { downloadJSON } from '@/src/lib/storage';
+import { downloadCSV, downloadJSON } from '@/src/lib/storage';
+import {
+  buildIdentitasRows,
+  exportIdentitasToPDF,
+  exportIdentitasToWord,
+} from '@/src/lib/raportExport';
 import type {
   AppDatabase,
   KelasLevel,
@@ -43,7 +51,9 @@ export function PengaturanView({
 }: PengaturanViewProps) {
   const [form, setForm] = useState<SchoolSettings>(db.settings);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
   const [errorNotice, setErrorNotice] = useState('');
+  const [isExportingWord, setIsExportingWord] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const restoreRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -135,6 +145,40 @@ export function PengaturanView({
     e.target.value = '';
   };
 
+  const showExportNotice = (msg: string) => {
+    setExportNotice(msg);
+    window.setTimeout(() => setExportNotice(''), 4000);
+  };
+
+  const handleExportIdentitasPDF = () => {
+    exportIdentitasToPDF(form);
+    showExportNotice('File PDF Identitas Satuan Pendidikan (F4) berhasil diunduh.');
+  };
+
+  const handleExportIdentitasWord = async () => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    setErrorNotice('');
+    try {
+      await exportIdentitasToWord(form);
+      showExportNotice('File Word (.docx) Identitas Satuan Pendidikan (F4) berhasil diunduh.');
+    } catch {
+      setErrorNotice('Gagal membuat file Word (.docx). Silakan coba lagi.');
+    } finally {
+      setIsExportingWord(false);
+    }
+  };
+
+  const handleExportIdentitasCSV = () => {
+    const identitasRows = buildIdentitasRows(form);
+    downloadCSV(
+      `identitas_sekolah_${(form.namaSekolah || 'pai_sd').replace(/[^a-zA-Z0-9_-]+/g, '_')}.csv`,
+      ['No', 'Komponen Identitas', 'Keterangan / Data'],
+      identitasRows.map(([label, value], idx) => [idx + 1, label, value])
+    );
+    showExportNotice('File CSV / Excel Identitas Satuan Pendidikan berhasil diunduh.');
+  };
+
   const levels: KelasLevel[] = [1, 2, 3, 4, 5, 6];
 
   return (
@@ -152,6 +196,13 @@ export function PengaturanView({
         <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           Pengaturan sekolah berhasil disimpan ke LocalStorage dan otomatis tampil di raport.
+        </div>
+      )}
+
+      {exportNotice && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {exportNotice}
         </div>
       )}
 
@@ -193,11 +244,43 @@ export function PengaturanView({
       {/* Form Identitas Sekolah */}
       <form onSubmit={handleSubmit}>
         <Card>
-          <CardHeader>
-            <CardTitle>Identitas Satuan Pendidikan & Penandatangan</CardTitle>
-            <CardDescription>
-              Data di bawah ini otomatis muncul pada Header aplikasi dan Kop / Tanda Tangan Raport.
-            </CardDescription>
+          <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <CardTitle>Identitas Satuan Pendidikan & Penandatangan</CardTitle>
+              <CardDescription>
+                Data di bawah ini otomatis muncul pada Header aplikasi dan Kop / Tanda Tangan Raport.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportIdentitasPDF}
+              >
+                <FileDown className="h-4 w-4" />
+                Simpan PDF
+              </Button>
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                onClick={handleExportIdentitasWord}
+                disabled={isExportingWord}
+              >
+                <FileText className="h-4 w-4" />
+                {isExportingWord ? 'Menyimpan Word...' : 'Simpan Word'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportIdentitasCSV}
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Export CSV / Excel
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

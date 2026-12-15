@@ -506,6 +506,7 @@ export function CetakRaportView({
   const [raportFormat, setRaportFormat] = useState<RaportFormat>('lengkap');
   const [showEditor, setShowEditor] = useState<boolean>(false);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+  const [isExportingWord, setIsExportingWord] = useState<boolean>(false);
   const [exportNotice, setExportNotice] = useState<string>('');
   const stageRef = useRef<HTMLDivElement | null>(null);
   const singlePaperRef = useRef<HTMLDivElement | null>(null);
@@ -631,44 +632,54 @@ export function CetakRaportView({
     }
   };
 
-  const handleSaveWord = () => {
-    if (viewScope === 'all') {
-      const payloads: WordExportPayload[] = studentPayloads.map((item) => ({
-        settings: db.settings,
-        kelas,
-        fase,
-        waliKelas,
-        student: item.student,
-        classTPs,
-        assessment: item.assessment,
-        penilaianMode: db.penilaianMode,
-        metrics: item.metrics,
-        deskripsi: item.deskripsi,
-        extra: item.extra,
-        raportFormat,
-      }));
-      exportAllRaportToWord(payloads, kelas);
+  const handleSaveWord = async () => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    try {
+      if (viewScope === 'all') {
+        const payloads: WordExportPayload[] = studentPayloads.map((item) => ({
+          settings: db.settings,
+          kelas,
+          fase,
+          waliKelas,
+          student: item.student,
+          classTPs,
+          assessment: item.assessment,
+          penilaianMode: db.penilaianMode,
+          metrics: item.metrics,
+          deskripsi: item.deskripsi,
+          extra: item.extra,
+          raportFormat,
+        }));
+        await exportAllRaportToWord(payloads, kelas);
+        showExportFeedback(
+          `File Word (.docx) ukuran F4 seluruh siswa (${payloads.length} siswa) berhasil diunduh.`
+        );
+      } else {
+        await exportRaportToWord({
+          settings: db.settings,
+          kelas,
+          fase,
+          waliKelas,
+          student: activePayload.student,
+          classTPs,
+          assessment: activePayload.assessment,
+          penilaianMode: db.penilaianMode,
+          metrics: activePayload.metrics,
+          deskripsi: activePayload.deskripsi,
+          extra: activePayload.extra,
+          raportFormat,
+        });
+        showExportFeedback(
+          `File Word (.docx) ukuran F4 untuk ${student.nama} berhasil diunduh.`
+        );
+      }
+    } catch {
       showExportFeedback(
-        `File Word (.doc) ukuran F4 seluruh siswa (${payloads.length} siswa) berhasil diunduh.`
+        'Gagal membuat file Word (.docx). Silakan coba lagi.'
       );
-    } else {
-      exportRaportToWord({
-        settings: db.settings,
-        kelas,
-        fase,
-        waliKelas,
-        student: activePayload.student,
-        classTPs,
-        assessment: activePayload.assessment,
-        penilaianMode: db.penilaianMode,
-        metrics: activePayload.metrics,
-        deskripsi: activePayload.deskripsi,
-        extra: activePayload.extra,
-        raportFormat,
-      });
-      showExportFeedback(
-        `File Word (.doc) ukuran F4 untuk ${student.nama} berhasil diunduh.`
-      );
+    } finally {
+      setIsExportingWord(false);
     }
   };
 
@@ -747,9 +758,13 @@ export function CetakRaportView({
               <Eye className="h-4 w-4" />
               Lihat Raport
             </Button>
-            <Button variant="gold" onClick={handleSaveWord}>
+            <Button
+              variant="gold"
+              onClick={handleSaveWord}
+              disabled={isExportingWord}
+            >
               <FileText className="h-4 w-4" />
-              Simpan Word
+              {isExportingWord ? 'Menyimpan Word...' : 'Simpan Word'}
             </Button>
             <Button
               variant="default"

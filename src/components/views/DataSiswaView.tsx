@@ -7,6 +7,9 @@ import {
   Pencil,
   Trash2,
   Download,
+  FileDown,
+  FileText,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
@@ -26,6 +29,10 @@ import {
 import { KelasRequiredBanner } from '@/src/components/KelasRequiredBanner';
 import { createSampleStudentsForKelas } from '@/src/data/defaultCurriculum';
 import { downloadCSV } from '@/src/lib/storage';
+import {
+  exportDataSiswaToPDF,
+  exportDataSiswaToWord,
+} from '@/src/lib/raportExport';
 import type { AppDatabase, KelasLevel, Student } from '@/src/types/raport';
 
 interface DataSiswaViewProps {
@@ -55,6 +62,7 @@ export function DataSiswaView({
   const [csvText, setCsvText] = useState('');
   const [importError, setImportError] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [isExportingWord, setIsExportingWord] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Student form fields
@@ -243,9 +251,64 @@ export function DataSiswaView({
     );
   };
 
+  const handleExportPDF = () => {
+    exportDataSiswaToPDF({
+      settings: db.settings,
+      kelas,
+      students: classStudents,
+    });
+    setFeedbackMsg('File PDF Data Siswa (F4) berhasil diunduh.');
+    window.setTimeout(() => setFeedbackMsg(''), 4000);
+  };
+
+  const handleExportWord = async () => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    try {
+      await exportDataSiswaToWord({
+        settings: db.settings,
+        kelas,
+        students: classStudents,
+      });
+      setFeedbackMsg('File Word (.docx) Data Siswa (F4) berhasil diunduh.');
+      window.setTimeout(() => setFeedbackMsg(''), 4000);
+    } catch {
+      setFeedbackMsg('Gagal membuat file Word (.docx). Silakan coba lagi.');
+      window.setTimeout(() => setFeedbackMsg(''), 4000);
+    } finally {
+      setIsExportingWord(false);
+    }
+  };
+
+  const handleExportCSV = () => {
+    const headers = [
+      'No',
+      'NISN',
+      'NIS',
+      'Nama Lengkap',
+      'L/P',
+      'Tempat, Tanggal Lahir',
+    ];
+    const csvRows = classStudents.map((stu, idx) => [
+      idx + 1,
+      stu.nisn,
+      stu.nis,
+      stu.nama,
+      stu.jenisKelamin,
+      stu.ttl,
+    ]);
+    downloadCSV(
+      `data_siswa_kelas_${kelas}_${db.settings.semester}.csv`,
+      headers,
+      csvRows
+    );
+    setFeedbackMsg('File CSV / Excel Data Siswa berhasil diunduh.');
+    window.setTimeout(() => setFeedbackMsg(''), 4000);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Data Siswa — Kelas {kelas}
@@ -255,6 +318,22 @@ export function DataSiswaView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={handleExportPDF}>
+            <FileDown className="h-4 w-4" />
+            Simpan PDF
+          </Button>
+          <Button
+            variant="gold"
+            onClick={handleExportWord}
+            disabled={isExportingWord}
+          >
+            <FileText className="h-4 w-4" />
+            {isExportingWord ? 'Menyimpan Word...' : 'Simpan Word'}
+          </Button>
+          <Button variant="outline" onClick={handleExportCSV}>
+            <FileSpreadsheet className="h-4 w-4" />
+            Export CSV / Excel
+          </Button>
           <Button variant="outline" onClick={handleInsertSampleStudents}>
             <Users className="h-4 w-4" />
             Isi 5 Siswa Contoh

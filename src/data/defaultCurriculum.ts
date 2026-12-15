@@ -599,7 +599,7 @@ export const SAMPLE_CLASS4_ASSESSMENTS: Record<string, StudentAssessmentRecord> 
       capaianTertinggi:
         'Mulai menguasai kompetensi dasar secara cukup baik dalam menunjukkan sikap rendah hati, saling menghormati keragaman, dan cinta tanah air maupun memahami makna iman kepada rasul-rasul Allah SWT dan sifat-sifatnya.',
       perluDitingkatkan:
-        'Memerlukan pendampingan bertahap serta pembiasaan praktik dalam menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13, kelancaran membaca ayat Al-Qur’an, serta ketertiban praktik salat fardu.',
+        'Memerlukan pendampingan bertahap serta pembiasaan praktik dalam menjelaskan pesan pokok Q.S. al-Ḥujurāt ayat 13 dan hadis tentang keragaman serta membaca dan menghafal Q.S. al-Ḥujurāt ayat 13 dengan tartil.',
     },
     extra: {
       attendance: { sakit: 1, izin: 2, alpa: 1 },

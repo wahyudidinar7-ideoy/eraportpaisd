@@ -249,52 +249,98 @@ export function generateAutoDescription(
   const connectorTop = connectors[seed % connectors.length];
   const connectorLow = connectors[(seed + 1) % connectors.length];
 
-  // Urutkan TP tercapai berdasarkan nilai tertinggi (jika ada nilai angka), atau rotasi unik per siswa
+  // Cek apakah ada nilai angka pada TP tercapai
+  const scoredAchieved = achievedTPs.filter(
+    (tp) => getTPNumericScore(tp, assessment) !== null
+  );
+  const hasNumericAchieved = scoredAchieved.length > 0;
+
+  // Urutkan TP tercapai murni dari nilai tertinggi ke terendah
   const rankedAchieved = [...achievedTPs].sort((a, b) => {
-    const scoreA = getTPNumericScore(a, assessment);
-    const scoreB = getTPNumericScore(b, assessment);
-    if (scoreA !== null && scoreB !== null && scoreA !== scoreB) {
-      return scoreB - scoreA;
-    }
-    return 0;
+    const scoreA = getTPNumericScore(a, assessment) ?? -1;
+    const scoreB = getTPNumericScore(b, assessment) ?? -1;
+    return scoreB - scoreA;
   });
 
-  // Jika semua skor sama atau mode checklist, rotasi urutan agar sorotan TP antar siswa tidak seragam
-  if (
-    rankedAchieved.length > 2 &&
-    rankedAchieved.every(
-      (tp) => getTPNumericScore(tp, assessment) === getTPNumericScore(rankedAchieved[0], assessment)
-    )
-  ) {
-    const shift = seed % rankedAchieved.length;
-    const rotated = [
-      ...rankedAchieved.slice(shift),
-      ...rankedAchieved.slice(0, shift),
-    ];
-    rankedAchieved.splice(0, rankedAchieved.length, ...rotated);
-  }
+  // Tentukan nilai minimum di antara TP tercapai (digunakan agar TP nilai terendah tidak ikut disebut sebagai capaian tertinggi)
+  const minAchievedScore = hasNumericAchieved
+    ? Math.min(
+        ...scoredAchieved.map((tp) => getTPNumericScore(tp, assessment) as number)
+      )
+    : null;
 
-  // Urutkan TP belum tercapai berdasarkan nilai terendah terlebih dahulu
-  const rankedUnachieved = [...unachievedTPs].sort((a, b) => {
-    const scoreA = getTPNumericScore(a, assessment) ?? 0;
-    const scoreB = getTPNumericScore(b, assessment) ?? 0;
-    return scoreA - scoreB;
-  });
-
-  // Pilih 2 TP teratas dari elemen berbeda jika tersedia agar lebih kaya dan variatif
+  // Pilih 1-2 TP dengan nilai tertinggi sesungguhnya (hanya gunakan variasi elemen/seed saat nilai sama)
   const selectedTopTPs: TujuanPembelajaran[] = [];
-  const usedElements = new Set<string>();
-  for (const tp of rankedAchieved) {
-    if (!usedElements.has(tp.elemen)) {
-      selectedTopTPs.push(tp);
-      usedElements.add(tp.elemen);
-    }
-    if (selectedTopTPs.length >= 2) break;
-  }
-  for (const tp of rankedAchieved) {
-    if (selectedTopTPs.length >= 2) break;
-    if (!selectedTopTPs.some((item) => item.id === tp.id)) {
-      selectedTopTPs.push(tp);
+  if (rankedAchieved.length > 0) {
+    if (!hasNumericAchieved) {
+      // Mode checklist: semua TP tercapai setara; sisakan 1 TP untuk pengayaan bila semua TP tuntas
+      const pool =
+        unachievedTPs.length === 0 && rankedAchieved.length > 1
+          ? rankedAchieved.filter(
+              (_, i) => i !== seed % rankedAchieved.length
+            )
+          : rankedAchieved;
+      const shift = seed % pool.length;
+      const rotated = [...pool.slice(shift), ...pool.slice(0, shift)];
+      const usedEl = new Set<string>();
+      for (const tp of rotated) {
+        if (!usedEl.has(tp.elemen)) {
+          selectedTopTPs.push(tp);
+          usedEl.add(tp.elemen);
+        }
+        if (selectedTopTPs.length >= 2) break;
+      }
+      for (const tp of rotated) {
+        if (selectedTopTPs.length >= 2) break;
+        if (!selectedTopTPs.some((item) => item.id === tp.id)) {
+          selectedTopTPs.push(tp);
+        }
+      }
+    } else {
+      const maxScore = getTPNumericScore(rankedAchieved[0], assessment) as number;
+      const topTier = rankedAchieved.filter(
+        (tp) => getTPNumericScore(tp, assessment) === maxScore
+      );
+      const topShift = seed % topTier.length;
+      const rotatedTopTier = [
+        ...topTier.slice(topShift),
+        ...topTier.slice(0, topShift),
+      ];
+
+      // Selalu mulai dari TP dengan nilai tertinggi mutlak
+      selectedTopTPs.push(rotatedTopTier[0]);
+
+      if (rotatedTopTier.length >= 2) {
+        const diffEl = rotatedTopTier.find(
+          (tp) => tp.id !== rotatedTopTier[0].id && tp.elemen !== rotatedTopTier[0].elemen
+        );
+        selectedTopTPs.push(diffEl ?? rotatedTopTier[1]);
+      } else {
+        // Ambil TP peringkat kedua terbaik hanya jika nilainya cukup dekat dengan nilai tertinggi dan bukan nilai terendah
+        const remainingScored = rankedAchieved.filter(
+          (tp) =>
+            tp.id !== rotatedTopTier[0].id &&
+            getTPNumericScore(tp, assessment) !== null
+        );
+        if (remainingScored.length > 0) {
+          const secondScore = getTPNumericScore(remainingScored[0], assessment) as number;
+          const isAlsoMin =
+            unachievedTPs.length === 0 &&
+            minAchievedScore !== null &&
+            secondScore === minAchievedScore;
+          if (!isAlsoMin && secondScore >= maxScore - 5) {
+            const secondTier = remainingScored.filter(
+              (tp) => getTPNumericScore(tp, assessment) === secondScore
+            );
+            const diffEl = secondTier.find(
+              (tp) => tp.elemen !== rotatedTopTier[0].elemen
+            );
+            selectedTopTPs.push(
+              diffEl ?? secondTier[seed % secondTier.length]
+            );
+          }
+        }
+      }
     }
   }
 
@@ -310,7 +356,7 @@ export function generateAutoDescription(
   // Tentukan capaian tertinggi sesuai rentang nilai (90-100, 80-89, 70-79, <70)
   let capaianTertinggi = '';
   if (achievedTPs.length === 0) {
-    capaianTertinggi = `Ananda ${studentName} masih memerlukan pendampingan awal untuk mulai menguasai kompetensi dasar PAI & BP.`;
+    capaianTertinggi = `Ananda ${studentName} belum menunjukkan ketuntasan pada Tujuan Pembelajaran yang dinilai dan masih memerlukan bimbingan awal.`;
   } else if (finalScore >= 90) {
     const templates = [
       `Menunjukkan penguasaan yang sangat baik dalam ${topPhrases} pada elemen ${topElemens}.`,
@@ -342,10 +388,51 @@ export function generateAutoDescription(
     capaianTertinggi = templates[seed % templates.length];
   }
 
-  // Tentukan aspek yang perlu ditingkatkan sesuai kondisi TP & rentang nilai
+  // Tentukan aspek yang perlu ditingkatkan: betul-betul TP belum tercapai atau TP bernilai terendah
   let perluDitingkatkan = '';
-  if (rankedUnachieved.length > 0) {
-    const focusLow = rankedUnachieved.slice(0, 2);
+  if (unachievedTPs.length > 0) {
+    const scoredUnachieved = unachievedTPs.filter(
+      (tp) => getTPNumericScore(tp, assessment) !== null
+    );
+    const rankedUnachieved = [...unachievedTPs].sort((a, b) => {
+      const scoreA = getTPNumericScore(a, assessment);
+      const scoreB = getTPNumericScore(b, assessment);
+      if (scoreA !== null && scoreB !== null) return scoreA - scoreB;
+      if (scoreA !== null) return -1;
+      if (scoreB !== null) return 1;
+      return 0;
+    });
+
+    const focusLow: TujuanPembelajaran[] = [];
+    if (scoredUnachieved.length > 0) {
+      // Ambil maksimal 2 TP belum tercapai dengan nilai paling rendah
+      const minUnScore = getTPNumericScore(rankedUnachieved[0], assessment);
+      const minTier = rankedUnachieved.filter(
+        (tp) => getTPNumericScore(tp, assessment) === minUnScore
+      );
+      if (minTier.length >= 2) {
+        const lowShift = seed % minTier.length;
+        const rotatedMin = [
+          ...minTier.slice(lowShift),
+          ...minTier.slice(0, lowShift),
+        ];
+        focusLow.push(...rotatedMin.slice(0, 2));
+      } else {
+        focusLow.push(rankedUnachieved[0]);
+        if (rankedUnachieved.length >= 2) {
+          focusLow.push(rankedUnachieved[1]);
+        }
+      }
+    } else {
+      // Mode checklist: ambil hingga 2 TP yang belum tercapai
+      const lowShift = seed % rankedUnachieved.length;
+      const rotatedLow = [
+        ...rankedUnachieved.slice(lowShift),
+        ...rankedUnachieved.slice(0, lowShift),
+      ];
+      focusLow.push(...rotatedLow.slice(0, 2));
+    }
+
     const lowPhrases = joinIndonesianList(
       focusLow.map((tp) => cleanTPPhrase(tp.bunyi)),
       connectorLow
@@ -376,38 +463,63 @@ export function generateAutoDescription(
       perluDitingkatkan = templates[(seed + 1) % templates.length];
     }
   } else {
-    // Semua TP tercapai: cari TP/elemen dengan nilai paling rendah di antara miliknya untuk penguatan/pengayaan spesifik
-    const allSortedLow = [...achievedTPs].sort((a, b) => {
-      const scoreA = getTPNumericScore(a, assessment) ?? 100;
-      const scoreB = getTPNumericScore(b, assessment) ?? 100;
-      return scoreA - scoreB;
-    });
-    const pickIdx =
-      allSortedLow.length > 1 &&
-      getTPNumericScore(allSortedLow[0], assessment) ===
-        getTPNumericScore(allSortedLow[1], assessment)
-        ? seed % allSortedLow.length
-        : 0;
-    const focusTP = allSortedLow[pickIdx] ?? achievedTPs[achievedTPs.length - 1];
-    const focusPhrase = cleanTPPhrase(focusTP.bunyi);
+    // Semua TP tercapai: pilih betul-betul TP dengan nilai terendah (hanya berotasi di antara TP yang sama-sama bernilai terendah)
+    let focusLowTPs: TujuanPembelajaran[] = [];
+    if (hasNumericAchieved) {
+      const allSortedLow = [...achievedTPs].sort((a, b) => {
+        const scoreA = getTPNumericScore(a, assessment) ?? Number.MAX_SAFE_INTEGER;
+        const scoreB = getTPNumericScore(b, assessment) ?? Number.MAX_SAFE_INTEGER;
+        return scoreA - scoreB;
+      });
+      const lowestScore = getTPNumericScore(allSortedLow[0], assessment);
+      const lowestTier = allSortedLow.filter(
+        (tp) => getTPNumericScore(tp, assessment) === lowestScore
+      );
+      if (lowestTier.length >= 2) {
+        const shift = seed % lowestTier.length;
+        const rotated = [
+          ...lowestTier.slice(shift),
+          ...lowestTier.slice(0, shift),
+        ];
+        focusLowTPs = rotated.slice(0, 2);
+      } else {
+        focusLowTPs = [allSortedLow[0]];
+      }
+    } else {
+      // Mode checklist semua TP tercapai: pilih TP berbeda dari capaian tertinggi jika tersedia
+      const notSelected = achievedTPs.filter(
+        (tp) => !selectedTopTPs.some((top) => top.id === tp.id)
+      );
+      const pool = notSelected.length > 0 ? notSelected : achievedTPs;
+      focusLowTPs = [pool[seed % pool.length]];
+    }
+
+    const focusPhrase = joinIndonesianList(
+      focusLowTPs.map((tp) => cleanTPPhrase(tp.bunyi)),
+      connectorLow
+    );
+    const focusElemen = joinIndonesianList(
+      Array.from(new Set(focusLowTPs.map((tp) => tp.elemen))),
+      'dan'
+    );
 
     if (finalScore >= 90) {
       const templates = [
-        `Pertahankan prestasi serta terus perkaya pemahaman pada elemen ${focusTP.elemen}, khususnya dalam ${focusPhrase}.`,
+        `Pertahankan prestasi serta terus perkaya pemahaman pada elemen ${focusElemen}, khususnya dalam ${focusPhrase}.`,
         `Perlu pembiasaan berkelanjutan dan pendalaman materi lanjutan dalam ${focusPhrase} agar capaian tetap unggul.`,
-        `Terus kembangkan keteladanan serta pengayaan mandiri pada elemen ${focusTP.elemen} terkait ${focusPhrase}.`,
+        `Terus kembangkan keteladanan serta pengayaan mandiri pada elemen ${focusElemen} terkait ${focusPhrase}.`,
       ];
       perluDitingkatkan = templates[seed % templates.length];
     } else if (finalScore >= 80) {
       const templates = [
-        `Perlu latihan penguatan dan ketelitian lebih lanjut dalam ${focusPhrase} pada elemen ${focusTP.elemen} agar meraih hasil sangat baik.`,
-        `Perlu pemantapan rutin dalam ${focusPhrase} supaya penguasaan pada elemen ${focusTP.elemen} semakin optimal.`,
+        `Perlu latihan penguatan dan ketelitian lebih lanjut dalam ${focusPhrase} pada elemen ${focusElemen} agar meraih hasil sangat baik.`,
+        `Perlu pemantapan rutin dalam ${focusPhrase} supaya penguasaan pada elemen ${focusElemen} semakin optimal.`,
         `Disarankan memperbanyak latihan mandiri terkait ${focusPhrase} agar capaian meningkat ke kategori sangat baik.`,
       ];
       perluDitingkatkan = templates[seed % templates.length];
     } else {
       const templates = [
-        `Perlu bimbingan dan latihan rutin dalam ${focusPhrase} pada elemen ${focusTP.elemen} agar pemahaman semakin mantap.`,
+        `Perlu bimbingan dan latihan rutin dalam ${focusPhrase} pada elemen ${focusElemen} agar pemahaman semakin mantap.`,
         `Memerlukan pengulangan dan pendampingan berkala terkait ${focusPhrase} untuk memperkuat ketuntasan belajar.`,
       ];
       perluDitingkatkan = templates[seed % templates.length];

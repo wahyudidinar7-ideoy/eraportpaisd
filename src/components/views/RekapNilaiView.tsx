@@ -20,7 +20,11 @@ import {
 import { Dialog } from '@/src/components/ui/dialog';
 import { KelasRequiredBanner } from '@/src/components/KelasRequiredBanner';
 import { getActiveElemenForKelas } from '@/src/data/defaultCurriculum';
-import { calculateStudentMetrics } from '@/src/lib/calculations';
+import {
+  calculateStudentMetrics,
+  isTPAchieved,
+  resolveUnifiedSumatif,
+} from '@/src/lib/calculations';
 import { downloadCSV, downloadJSON } from '@/src/lib/storage';
 import { exportRekapToPDF, exportRekapToWord } from '@/src/lib/raportExport';
 import type { AppDatabase, KelasLevel } from '@/src/types/raport';
@@ -39,6 +43,7 @@ export function RekapNilaiView({
   onResetAllData,
 }: RekapNilaiViewProps) {
   const [resetOpen, setResetOpen] = useState(false);
+  const [isExportingWord, setIsExportingWord] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
@@ -62,8 +67,18 @@ export function RekapNilaiView({
       assessment,
       db.penilaianMode
     );
-    return { student, assessment, metrics };
+    const sumatif = resolveUnifiedSumatif(assessment, activeElemen);
+    return { student, assessment, metrics, sumatif };
   });
+
+  const tuntasCount = rows.filter((r) => r.metrics.isTuntas).length;
+  const classAvgFinal =
+    rows.length > 0
+      ? Math.round(
+          (rows.reduce((sum, r) => sum + r.metrics.finalScore, 0) / rows.length) *
+            10
+        ) / 10
+      : 0;
 
   const handleExportCSV = () => {
     const headers = [
@@ -72,25 +87,38 @@ export function RekapNilaiView({
       'NIS',
       'Nama Siswa',
       'L/P',
+      ...classTPs.map((tp) => `${tp.kode} (${tp.elemen})`),
       'TP Tercapai',
       'Total TP',
       'Ketercapaian (%)',
       'Rata-rata TP',
+      'STS',
+      'SAS',
       'Rata-rata Sumatif',
       'Nilai Akhir',
       'Predikat',
       'Status KKTP',
     ];
-    const csvRows = rows.map(({ student, metrics }, index) => [
+    const csvRows = rows.map(({ student, assessment, metrics, sumatif }, index) => [
       index + 1,
       student.nisn,
       student.nis,
       student.nama,
       student.jenisKelamin,
+      ...classTPs.map((tp) => {
+        const achieved = isTPAchieved(tp, assessment, db.penilaianMode);
+        if (db.penilaianMode === 'checklist') {
+          return achieved ? 'Tercapai' : 'Belum';
+        }
+        const raw = assessment?.tpResults[tp.id]?.score;
+        return raw !== null && raw !== undefined ? raw : achieved ? 'Tercapai' : '-';
+      }),
       metrics.achievedCount,
       metrics.totalTP,
       `${metrics.percentage}%`,
       metrics.avgTPScore ?? '-',
+      sumatif.sts ?? '-',
+      sumatif.sas ?? '-',
       metrics.avgSumatifScore ?? '-',
       metrics.finalScore,
       metrics.predikat,
@@ -101,7 +129,7 @@ export function RekapNilaiView({
       headers,
       csvRows
     );
-    setStatusMessage('File CSV rekap nilai berhasil diunduh.');
+    setStatusMessage('File CSV rekap nilai lengkap berhasil diunduh.');
     window.setTimeout(() => setStatusMessage(''), 4000);
   };
 
@@ -110,21 +138,42 @@ export function RekapNilaiView({
       settings: db.settings,
       kelas,
       penilaianMode: db.penilaianMode,
-      rows: rows.map(({ student, metrics }) => ({ student, metrics })),
+      tps: classTPs,
+      rows: rows.map(({ student, assessment, metrics, sumatif }) => ({
+        student,
+        assessment,
+        metrics,
+        sumatif,
+      })),
     });
-    setStatusMessage('File PDF rekap nilai (F4) berhasil diunduh.');
+    setStatusMessage('File PDF rekap nilai lengkap (F4) berhasil diunduh.');
     window.setTimeout(() => setStatusMessage(''), 4000);
   };
 
-  const handleExportWord = () => {
-    exportRekapToWord({
-      settings: db.settings,
-      kelas,
-      penilaianMode: db.penilaianMode,
-      rows: rows.map(({ student, metrics }) => ({ student, metrics })),
-    });
-    setStatusMessage('File Word (.doc) rekap nilai (F4) berhasil diunduh.');
-    window.setTimeout(() => setStatusMessage(''), 4000);
+  const handleExportWord = async () => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    setErrorMessage('');
+    try {
+      await exportRekapToWord({
+        settings: db.settings,
+        kelas,
+        penilaianMode: db.penilaianMode,
+        tps: classTPs,
+        rows: rows.map(({ student, assessment, metrics, sumatif }) => ({
+          student,
+          assessment,
+          metrics,
+          sumatif,
+        })),
+      });
+      setStatusMessage('File Word (.docx) rekap nilai lengkap (F4) berhasil diunduh.');
+      window.setTimeout(() => setStatusMessage(''), 4000);
+    } catch {
+      setErrorMessage('Gagal membuat file Word (.docx). Silakan coba lagi.');
+    } finally {
+      setIsExportingWord(false);
+    }
   };
 
   const handleBackupJSON = () => {
@@ -172,7 +221,7 @@ export function RekapNilaiView({
             Rekap Nilai Kelas {kelas}
           </h1>
           <p className="text-sm text-slate-500">
-            Rekapitulasi ketuntasan Tujuan Pembelajaran, Nilai Akhir PAI & BP, ekspor Excel/CSV, serta pencadangan data
+            Rekapitulasi menyeluruh dari proses penilaian TP, nilai sumatif STS &amp; SAS, hingga simpulan hasil akhir PAI &amp; BP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -180,9 +229,13 @@ export function RekapNilaiView({
             <FileDown className="h-4 w-4" />
             Simpan PDF
           </Button>
-          <Button variant="gold" onClick={handleExportWord}>
+          <Button
+            variant="gold"
+            onClick={handleExportWord}
+            disabled={isExportingWord}
+          >
             <FileText className="h-4 w-4" />
-            Simpan Word
+            {isExportingWord ? 'Menyimpan Word...' : 'Simpan Word'}
           </Button>
           <Button variant="outline" onClick={handleExportCSV}>
             <FileSpreadsheet className="h-4 w-4" />
@@ -226,11 +279,29 @@ export function RekapNilaiView({
 
       <Card>
         <CardHeader>
-          <CardTitle>Tabel Rekapitulasi Nilai PAI & BP — Kelas {kelas}</CardTitle>
-          <CardDescription>
-            Tahun Ajaran {db.settings.tahunAjaran} · Semester {db.settings.semester} · Mode Penilaian:{' '}
-            {db.penilaianMode === 'checklist' ? 'Checklist TP' : 'Nilai Angka & Sumatif'}
-          </CardDescription>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Tabel Rekapitulasi Nilai PAI &amp; BP — Kelas {kelas}</CardTitle>
+              <CardDescription>
+                Tahun Ajaran {db.settings.tahunAjaran} · Semester {db.settings.semester} · Mode Penilaian:{' '}
+                {db.penilaianMode === 'checklist' ? 'Checklist TP' : 'Nilai Angka & Sumatif'}
+              </CardDescription>
+            </div>
+            {rows.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 tabular-nums">
+                <span>
+                  Rata-rata Kelas: <strong className="text-slate-900">{classAvgFinal}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Ketuntasan:{' '}
+                  <strong className="text-emerald-800">
+                    {tuntasCount}/{rows.length} Siswa ({Math.round((tuntasCount / rows.length) * 100)}%)
+                  </strong>
+                </span>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {rows.length === 0 ? (
@@ -239,67 +310,209 @@ export function RekapNilaiView({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold w-12">No</th>
-                    <th className="py-3 px-4 font-semibold w-28">NISN</th>
-                    <th className="py-3 px-4 font-semibold">Nama Siswa</th>
-                    <th className="py-3 px-4 font-semibold text-center w-14">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  {/* Baris Header Grup Proses Penilaian */}
+                  <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wide">
+                    <th
+                      colSpan={4}
+                      className="py-2 px-3 font-bold text-slate-700 bg-slate-100 border-r border-slate-200 text-center"
+                    >
+                      Identitas Peserta Didik
+                    </th>
+                    <th
+                      colSpan={Math.max(1, classTPs.length) + 2}
+                      className="py-2 px-3 font-bold text-emerald-900 bg-emerald-50 border-r border-emerald-200 text-center"
+                    >
+                      1. Proses Penilaian Tujuan Pembelajaran (TP)
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="py-2 px-3 font-bold text-amber-900 bg-amber-50 border-r border-amber-200 text-center"
+                    >
+                      2. Penilaian Sumatif
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="py-2 px-3 font-bold text-white bg-emerald-800 text-center"
+                    >
+                      3. Simpulan Hasil Akhir
+                    </th>
+                  </tr>
+
+                  {/* Baris Header Detail Kolom */}
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                    <th className="py-2.5 px-3 font-semibold text-center w-10 border-r border-slate-200">
+                      No
+                    </th>
+                    <th className="py-2.5 px-3 font-semibold w-24 border-r border-slate-200">
+                      NISN
+                    </th>
+                    <th className="py-2.5 px-3 font-semibold min-w-[180px] sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                      Nama Siswa
+                    </th>
+                    <th className="py-2.5 px-2.5 font-semibold text-center w-12 border-r border-slate-200">
                       L/P
                     </th>
-                    <th className="py-3 px-4 font-semibold text-center">
-                      TP Tercapai
+
+                    {classTPs.length === 0 ? (
+                      <th className="py-2.5 px-3 font-semibold text-center text-slate-400 border-r border-slate-200">
+                        TP
+                      </th>
+                    ) : (
+                      classTPs.map((tp) => (
+                        <th
+                          key={tp.id}
+                          title={`${tp.kode} (${tp.elemen}): ${tp.bunyi} — KKTP ${tp.kktp}`}
+                          className="py-2.5 px-2 font-semibold text-center min-w-[66px] border-r border-slate-200 bg-emerald-50/30"
+                        >
+                          <div className="text-emerald-900 font-bold tabular-nums">
+                            {tp.kode}
+                          </div>
+                          <div className="text-[10px] font-normal text-slate-500 truncate max-w-[62px] mx-auto">
+                            {tp.elemen}
+                          </div>
+                        </th>
+                      ))
+                    )}
+
+                    <th className="py-2.5 px-2.5 font-semibold text-center min-w-[82px] border-r border-slate-200 bg-emerald-50/50">
+                      <div>Capaian</div>
+                      <div className="text-[10px] font-normal text-slate-500">TP</div>
                     </th>
-                    <th className="py-3 px-4 font-semibold text-center">
-                      Ketercapaian
+                    <th className="py-2.5 px-2.5 font-semibold text-center min-w-[70px] border-r border-emerald-200 bg-emerald-50/50">
+                      <div>Rata TP</div>
+                      <div className="text-[10px] font-normal text-slate-500">Formatif</div>
                     </th>
-                    <th className="py-3 px-4 font-semibold text-center">
+
+                    <th className="py-2.5 px-2.5 font-semibold text-center min-w-[58px] border-r border-slate-200 bg-amber-50/40">
+                      STS
+                    </th>
+                    <th className="py-2.5 px-2.5 font-semibold text-center min-w-[58px] border-r border-slate-200 bg-amber-50/40">
+                      SAS
+                    </th>
+                    <th className="py-2.5 px-2.5 font-semibold text-center min-w-[74px] border-r border-amber-200 bg-amber-50/60">
+                      <div>Rata</div>
+                      <div className="text-[10px] font-normal text-slate-500">Sumatif</div>
+                    </th>
+
+                    <th className="py-2.5 px-3 font-semibold text-center min-w-[76px] border-r border-emerald-200 bg-emerald-100/60 text-emerald-950">
                       Nilai Akhir
                     </th>
-                    <th className="py-3 px-4 font-semibold">Predikat</th>
-                    <th className="py-3 px-4 font-semibold">Status</th>
+                    <th className="py-2.5 px-3 font-semibold min-w-[110px] border-r border-emerald-200 bg-emerald-100/60 text-emerald-950">
+                      Predikat
+                    </th>
+                    <th className="py-2.5 px-3 font-semibold min-w-[116px] bg-emerald-100/60 text-emerald-950">
+                      Status Akhir
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {rows.map(({ student, metrics }, idx) => (
+                <tbody className="divide-y divide-slate-200">
+                  {rows.map(({ student, assessment, metrics, sumatif }, idx) => (
                     <tr
                       key={student.id}
-                      className="hover:bg-emerald-50/40 transition-colors"
+                      className="hover:bg-emerald-50/30 transition-colors"
                     >
-                      <td className="py-3.5 px-4 text-slate-500 tabular-nums">
+                      <td className="py-3 px-3 text-center text-slate-500 tabular-nums border-r border-slate-100">
                         {idx + 1}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-xs text-slate-600 tabular-nums">
+                      <td className="py-3 px-3 font-mono text-[11px] text-slate-600 tabular-nums border-r border-slate-100">
                         {student.nisn}
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
+                      <td className="py-3 px-3 font-semibold text-slate-900 sticky left-0 bg-white z-10 border-r border-slate-200">
                         {student.nama}
                       </td>
-                      <td className="py-3.5 px-4 text-center text-slate-700">
+                      <td className="py-3 px-2.5 text-center text-slate-700 border-r border-slate-200">
                         {student.jenisKelamin}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-medium text-slate-800 tabular-nums">
-                        {metrics.achievedCount} / {metrics.totalTP}
+
+                      {classTPs.length === 0 ? (
+                        <td className="py-3 px-2 text-center text-slate-400 border-r border-slate-100">
+                          -
+                        </td>
+                      ) : (
+                        classTPs.map((tp) => {
+                          const achieved = isTPAchieved(
+                            tp,
+                            assessment,
+                            db.penilaianMode
+                          );
+                          const rawScore = assessment?.tpResults[tp.id]?.score;
+                          return (
+                            <td
+                              key={tp.id}
+                              title={`${tp.kode}: ${achieved ? 'Tercapai' : 'Belum Tercapai'}${
+                                rawScore !== null && rawScore !== undefined
+                                  ? ` (Nilai: ${rawScore})`
+                                  : ''
+                              }`}
+                              className="py-3 px-2 text-center border-r border-slate-100 tabular-nums"
+                            >
+                              {db.penilaianMode === 'checklist' ? (
+                                <span
+                                  className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                    achieved
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-red-50 text-red-700'
+                                  }`}
+                                >
+                                  {achieved ? '✓' : '✗'}
+                                </span>
+                              ) : rawScore !== null && rawScore !== undefined ? (
+                                <span
+                                  className={`font-semibold ${
+                                    achieved ? 'text-emerald-800' : 'text-red-600'
+                                  }`}
+                                >
+                                  {rawScore}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                          );
+                        })
+                      )}
+
+                      <td className="py-3 px-2.5 text-center border-r border-slate-100 bg-emerald-50/20 tabular-nums">
+                        <div className="font-semibold text-emerald-900">
+                          {metrics.achievedCount}/{metrics.totalTP}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {metrics.percentage}%
+                        </div>
                       </td>
-                      <td className="py-3.5 px-4 text-center font-semibold text-emerald-800 tabular-nums">
-                        {metrics.percentage}%
+                      <td className="py-3 px-2.5 text-center font-semibold text-slate-800 border-r border-emerald-200 bg-emerald-50/20 tabular-nums">
+                        {metrics.avgTPScore !== null ? metrics.avgTPScore : '-'}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-bold text-slate-900 tabular-nums">
+
+                      <td className="py-3 px-2.5 text-center font-medium text-slate-800 border-r border-slate-100 bg-amber-50/15 tabular-nums">
+                        {sumatif.sts !== null ? sumatif.sts : '-'}
+                      </td>
+                      <td className="py-3 px-2.5 text-center font-medium text-slate-800 border-r border-slate-100 bg-amber-50/15 tabular-nums">
+                        {sumatif.sas !== null ? sumatif.sas : '-'}
+                      </td>
+                      <td className="py-3 px-2.5 text-center font-semibold text-amber-900 border-r border-amber-200 bg-amber-50/25 tabular-nums">
+                        {metrics.avgSumatifScore !== null
+                          ? metrics.avgSumatifScore
+                          : '-'}
+                      </td>
+
+                      <td className="py-3 px-3 text-center font-bold text-sm text-emerald-950 border-r border-emerald-100 bg-emerald-50/40 tabular-nums">
                         {metrics.finalScore}
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-800">
+                      <td className="py-3 px-3 font-medium text-slate-800 border-r border-emerald-100 bg-emerald-50/40">
                         {metrics.predikat}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-3 bg-emerald-50/40">
                         {metrics.isTuntas ? (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-                            <CheckCircle2 className="h-4 w-4" />
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                             Tuntas
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-red-600">
-                            <AlertCircle className="h-4 w-4" />
+                          <span className="inline-flex items-center gap-1 font-semibold text-red-600">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             Belum Tuntas
                           </span>
                         )}

@@ -5,6 +5,9 @@ import {
   Trash2,
   RotateCcw,
   BookOpen,
+  FileDown,
+  FileText,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
@@ -26,6 +29,8 @@ import {
   DEFAULT_TPS,
   getActiveElemenForKelas,
 } from '@/src/data/defaultCurriculum';
+import { downloadCSV } from '@/src/lib/storage';
+import { exportDataTPToPDF, exportDataTPToWord } from '@/src/lib/raportExport';
 import type {
   AppDatabase,
   ElemenPAI,
@@ -62,6 +67,8 @@ export function DataTPView({
   const [bunyi, setBunyi] = useState('');
   const [kktp, setKktp] = useState('75');
   const [formError, setFormError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [isExportingWord, setIsExportingWord] = useState(false);
 
   if (!db.selectedKelas) {
     return <KelasRequiredBanner onSelectKelas={onSelectKelas} />;
@@ -138,9 +145,70 @@ export function DataTPView({
     setResetConfirmOpen(false);
   };
 
+  const filterLabel =
+    filterElemen === 'all' ? 'Semua Elemen' : filterElemen;
+
+  const showStatus = (msg: string) => {
+    setStatusMessage(msg);
+    window.setTimeout(() => setStatusMessage(''), 4000);
+  };
+
+  const handleExportPDF = () => {
+    exportDataTPToPDF({
+      settings: db.settings,
+      kelas,
+      filterLabel,
+      tps: filteredTPs,
+    });
+    showStatus('File PDF Data TP (F4) berhasil diunduh.');
+  };
+
+  const handleExportWord = async () => {
+    if (isExportingWord) return;
+    setIsExportingWord(true);
+    try {
+      await exportDataTPToWord({
+        settings: db.settings,
+        kelas,
+        filterLabel,
+        tps: filteredTPs,
+      });
+      showStatus('File Word (.docx) Data TP (F4) berhasil diunduh.');
+    } catch {
+      showStatus('Gagal membuat file Word (.docx). Silakan coba lagi.');
+    } finally {
+      setIsExportingWord(false);
+    }
+  };
+
+  const handleExportCSV = () => {
+    const headers = [
+      'No',
+      'Kelas',
+      'Kode TP',
+      'Elemen',
+      'Rumusan Tujuan Pembelajaran (TP)',
+      'KKTP',
+    ];
+    const csvRows = filteredTPs.map((tp, idx) => [
+      idx + 1,
+      `Kelas ${tp.kelas}`,
+      tp.kode,
+      tp.elemen,
+      tp.bunyi,
+      tp.kktp,
+    ]);
+    downloadCSV(
+      `data_tp_pai_kelas_${kelas}_${db.settings.semester}.csv`,
+      headers,
+      csvRows
+    );
+    showStatus('File CSV / Excel Data TP berhasil diunduh.');
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Data Tujuan Pembelajaran (TP) — Kelas {kelas}
@@ -150,6 +218,22 @@ export function DataTPView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={handleExportPDF}>
+            <FileDown className="h-4 w-4" />
+            Simpan PDF
+          </Button>
+          <Button
+            variant="gold"
+            onClick={handleExportWord}
+            disabled={isExportingWord}
+          >
+            <FileText className="h-4 w-4" />
+            {isExportingWord ? 'Menyimpan Word...' : 'Simpan Word'}
+          </Button>
+          <Button variant="outline" onClick={handleExportCSV}>
+            <FileSpreadsheet className="h-4 w-4" />
+            Export CSV / Excel
+          </Button>
           <Button
             variant="outline"
             onClick={() => setResetConfirmOpen(true)}
@@ -163,6 +247,12 @@ export function DataTPView({
           </Button>
         </div>
       </div>
+
+      {statusMessage && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          {statusMessage}
+        </div>
+      )}
 
       {/* Filter Segmented Bar */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 p-1.5 w-fit">
