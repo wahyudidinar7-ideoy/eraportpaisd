@@ -59,7 +59,7 @@ export function RekapNilaiView({
   );
   const classStudents = db.students.filter((s) => s.kelas === kelas);
 
-  const rows = classStudents.map((student) => {
+  const baseRows = classStudents.map((student, origIdx) => {
     const assessment = db.assessments[student.id];
     const metrics = calculateStudentMetrics(
       classTPs,
@@ -68,8 +68,38 @@ export function RekapNilaiView({
       db.penilaianMode
     );
     const sumatif = resolveUnifiedSumatif(assessment, activeElemen);
-    return { student, assessment, metrics, sumatif };
+    return { student, assessment, metrics, sumatif, origIdx };
   });
+
+  const sortedForRank = [...baseRows].sort((a, b) => {
+    if (b.metrics.finalScore !== a.metrics.finalScore) {
+      return b.metrics.finalScore - a.metrics.finalScore;
+    }
+    const sasDiff = (b.sumatif.sas ?? -1) - (a.sumatif.sas ?? -1);
+    if (sasDiff !== 0) return sasDiff;
+    const avgSumDiff =
+      (b.metrics.avgSumatifScore ?? -1) - (a.metrics.avgSumatifScore ?? -1);
+    if (avgSumDiff !== 0) return avgSumDiff;
+    const avgTPDiff = (b.metrics.avgTPScore ?? -1) - (a.metrics.avgTPScore ?? -1);
+    if (avgTPDiff !== 0) return avgTPDiff;
+    if (b.metrics.achievedCount !== a.metrics.achievedCount) {
+      return b.metrics.achievedCount - a.metrics.achievedCount;
+    }
+    return a.origIdx - b.origIdx;
+  });
+
+  const rankByStudentId = new Map<string, number>();
+  sortedForRank.forEach((item, idx) => {
+    rankByStudentId.set(item.student.id, idx + 1);
+  });
+
+  const rows = baseRows.map((item) => ({
+    student: item.student,
+    assessment: item.assessment,
+    metrics: item.metrics,
+    sumatif: item.sumatif,
+    rank: rankByStudentId.get(item.student.id) ?? 1,
+  }));
 
   const tuntasCount = rows.filter((r) => r.metrics.isTuntas).length;
   const classAvgFinal =
@@ -98,32 +128,36 @@ export function RekapNilaiView({
       'Nilai Akhir',
       'Predikat',
       'Status KKTP',
+      'Ranking',
     ];
-    const csvRows = rows.map(({ student, assessment, metrics, sumatif }, index) => [
-      index + 1,
-      student.nisn,
-      student.nis,
-      student.nama,
-      student.jenisKelamin,
-      ...classTPs.map((tp) => {
-        const achieved = isTPAchieved(tp, assessment, db.penilaianMode);
-        if (db.penilaianMode === 'checklist') {
-          return achieved ? 'Tercapai' : 'Belum';
-        }
-        const raw = assessment?.tpResults[tp.id]?.score;
-        return raw !== null && raw !== undefined ? raw : achieved ? 'Tercapai' : '-';
-      }),
-      metrics.achievedCount,
-      metrics.totalTP,
-      `${metrics.percentage}%`,
-      metrics.avgTPScore ?? '-',
-      sumatif.sts ?? '-',
-      sumatif.sas ?? '-',
-      metrics.avgSumatifScore ?? '-',
-      metrics.finalScore,
-      metrics.predikat,
-      metrics.isTuntas ? 'Tuntas' : 'Belum Tuntas',
-    ]);
+    const csvRows = rows.map(
+      ({ student, assessment, metrics, sumatif, rank }, index) => [
+        index + 1,
+        student.nisn,
+        student.nis,
+        student.nama,
+        student.jenisKelamin,
+        ...classTPs.map((tp) => {
+          const achieved = isTPAchieved(tp, assessment, db.penilaianMode);
+          if (db.penilaianMode === 'checklist') {
+            return achieved ? 'Tercapai' : 'Belum';
+          }
+          const raw = assessment?.tpResults[tp.id]?.score;
+          return raw !== null && raw !== undefined ? raw : achieved ? 'Tercapai' : '-';
+        }),
+        metrics.achievedCount,
+        metrics.totalTP,
+        `${metrics.percentage}%`,
+        metrics.avgTPScore ?? '-',
+        sumatif.sts ?? '-',
+        sumatif.sas ?? '-',
+        metrics.avgSumatifScore ?? '-',
+        metrics.finalScore,
+        metrics.predikat,
+        metrics.isTuntas ? 'Tuntas' : 'Belum Tuntas',
+        rank,
+      ]
+    );
     downloadCSV(
       `rekap_nilai_pai_kelas_${kelas}_${db.settings.semester}.csv`,
       headers,
@@ -139,11 +173,12 @@ export function RekapNilaiView({
       kelas,
       penilaianMode: db.penilaianMode,
       tps: classTPs,
-      rows: rows.map(({ student, assessment, metrics, sumatif }) => ({
+      rows: rows.map(({ student, assessment, metrics, sumatif, rank }) => ({
         student,
         assessment,
         metrics,
         sumatif,
+        rank,
       })),
     });
     setStatusMessage('File PDF rekap nilai lengkap (F4) berhasil diunduh.');
@@ -160,11 +195,12 @@ export function RekapNilaiView({
         kelas,
         penilaianMode: db.penilaianMode,
         tps: classTPs,
-        rows: rows.map(({ student, assessment, metrics, sumatif }) => ({
+        rows: rows.map(({ student, assessment, metrics, sumatif, rank }) => ({
           student,
           assessment,
           metrics,
           sumatif,
+          rank,
         })),
       });
       setStatusMessage('File Word (.docx) rekap nilai lengkap (F4) berhasil diunduh.');
@@ -333,7 +369,7 @@ export function RekapNilaiView({
                       2. Penilaian Sumatif
                     </th>
                     <th
-                      colSpan={3}
+                      colSpan={4}
                       className="py-2 px-3 font-bold text-white bg-emerald-800 text-center"
                     >
                       3. Simpulan Hasil Akhir
@@ -402,13 +438,16 @@ export function RekapNilaiView({
                     <th className="py-2.5 px-3 font-semibold min-w-[110px] border-r border-emerald-200 bg-emerald-100/60 text-emerald-950">
                       Predikat
                     </th>
-                    <th className="py-2.5 px-3 font-semibold min-w-[116px] bg-emerald-100/60 text-emerald-950">
+                    <th className="py-2.5 px-3 font-semibold min-w-[116px] border-r border-emerald-200 bg-emerald-100/60 text-emerald-950">
                       Status Akhir
+                    </th>
+                    <th className="py-2.5 px-3 font-semibold text-center min-w-[78px] bg-emerald-100/60 text-emerald-950">
+                      Ranking
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {rows.map(({ student, assessment, metrics, sumatif }, idx) => (
+                  {rows.map(({ student, assessment, metrics, sumatif, rank }, idx) => (
                     <tr
                       key={student.id}
                       className="hover:bg-emerald-50/30 transition-colors"
@@ -504,7 +543,7 @@ export function RekapNilaiView({
                       <td className="py-3 px-3 font-medium text-slate-800 border-r border-emerald-100 bg-emerald-50/40">
                         {metrics.predikat}
                       </td>
-                      <td className="py-3 px-3 bg-emerald-50/40">
+                      <td className="py-3 px-3 border-r border-emerald-100 bg-emerald-50/40">
                         {metrics.isTuntas ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -516,6 +555,15 @@ export function RekapNilaiView({
                             Belum Tuntas
                           </span>
                         )}
+                      </td>
+                      <td className="py-3 px-3 text-center bg-emerald-50/40 tabular-nums">
+                        <span
+                          className={`font-bold ${
+                            rank <= 3 ? 'text-amber-700' : 'text-slate-800'
+                          }`}
+                        >
+                          {rank}
+                        </span>
                       </td>
                     </tr>
                   ))}

@@ -203,14 +203,37 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
     { align: 'center' }
   );
 
+  const avgNullable = (values: Array<number | null>): string => {
+    const nums = values.filter((v): v is number => v !== null);
+    if (nums.length === 0) return '-';
+    const avg = nums.reduce((s, n) => s + n, 0) / nums.length;
+    return String(Math.round(avg * 10) / 10);
+  };
+
+  const classAvgFinal =
+    rows.length > 0
+      ? Math.round(
+          (rows.reduce((s, r) => s + r.metrics.finalScore, 0) / rows.length) * 10
+        ) / 10
+      : 0;
+  const classAvgPct =
+    rows.length > 0
+      ? Math.round(
+          rows.reduce((s, r) => s + r.metrics.percentage, 0) / rows.length
+        )
+      : 0;
+  const classAvgTP = avgNullable(rows.map((r) => r.metrics.avgTPScore));
+  const classAvgSTS = avgNullable(rows.map((r) => r.sumatif.sts));
+  const classAvgSAS = avgNullable(rows.map((r) => r.sumatif.sas));
+  const classAvgSum = avgNullable(rows.map((r) => r.metrics.avgSumatifScore));
+  const tuntasCount = rows.filter((r) => r.metrics.isTuntas).length;
+
   y += 4;
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(71, 85, 105);
   pdf.text(
-    `Tahun Ajaran ${settings.tahunAjaran} · Semester ${settings.semester} · Mode: ${
-      penilaianMode === 'checklist' ? 'Checklist TP' : 'Nilai Angka & Sumatif'
-    }`,
+    `Tahun Ajaran ${settings.tahunAjaran} · Semester ${settings.semester} · Rata-rata Kelas: ${classAvgFinal} · Ketuntasan: ${tuntasCount}/${rows.length} Siswa`,
     pageWidth / 2,
     y,
     { align: 'center' }
@@ -222,7 +245,7 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
   const identityCols = [
     { label: 'No', width: 7, align: 'center' as const },
     { label: 'NISN', width: 20, align: 'left' as const },
-    { label: 'Nama Siswa', width: 42, align: 'left' as const },
+    { label: 'Nama Siswa', width: 39, align: 'left' as const },
     { label: 'L/P', width: 7, align: 'center' as const },
   ];
   const summaryTailCols = [
@@ -232,14 +255,15 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
     { label: 'SAS', width: 10, align: 'center' as const },
     { label: 'Rata Sum', width: 14, align: 'center' as const },
     { label: 'Akhir', width: 12, align: 'center' as const },
-    { label: 'Predikat', width: 23, align: 'left' as const },
-    { label: 'Status', width: 21, align: 'left' as const },
+    { label: 'Predikat', width: 21, align: 'left' as const },
+    { label: 'Status', width: 20, align: 'left' as const },
+    { label: 'Ranking', width: 12, align: 'center' as const },
   ];
 
   const fixedWidth =
     identityCols.reduce((s, c) => s + c.width, 0) +
-    summaryTailCols.reduce((s, c) => s + c.width, 0); // 196mm
-  const tpTotalWidth = contentWidth - fixedWidth; // 112mm
+    summaryTailCols.reduce((s, c) => s + c.width, 0); // 202mm
+  const tpTotalWidth = contentWidth - fixedWidth; // 106mm
   const eachTpWidth = tpTotalWidth / tpCount;
 
   const tpCols =
@@ -271,7 +295,8 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
   const finalGroupW =
     summaryTailCols[5].width +
     summaryTailCols[6].width +
-    summaryTailCols[7].width;
+    summaryTailCols[7].width +
+    summaryTailCols[8].width;
 
   const drawTableHeader = (startY: number): number => {
     const groupH = 6;
@@ -330,10 +355,37 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
   } else {
     const tpStartIdx = 4;
     const tpEndIdx = 4 + tpCols.length - 1;
-    const finalScoreIdx = cols.length - 3;
-    const statusIdx = cols.length - 1;
+    const finalScoreIdx = cols.length - 4;
+    const statusIdx = cols.length - 2;
+    const rankIdx = cols.length - 1;
 
-    rows.forEach(({ student, assessment, metrics, sumatif }, idx) => {
+    const fallbackSorted = rows
+      .map((item, origIdx) => ({ item, origIdx }))
+      .sort((a, b) => {
+        if (b.item.metrics.finalScore !== a.item.metrics.finalScore) {
+          return b.item.metrics.finalScore - a.item.metrics.finalScore;
+        }
+        const sasDiff = (b.item.sumatif.sas ?? -1) - (a.item.sumatif.sas ?? -1);
+        if (sasDiff !== 0) return sasDiff;
+        const avgSumDiff =
+          (b.item.metrics.avgSumatifScore ?? -1) -
+          (a.item.metrics.avgSumatifScore ?? -1);
+        if (avgSumDiff !== 0) return avgSumDiff;
+        const avgTPDiff =
+          (b.item.metrics.avgTPScore ?? -1) - (a.item.metrics.avgTPScore ?? -1);
+        if (avgTPDiff !== 0) return avgTPDiff;
+        if (b.item.metrics.achievedCount !== a.item.metrics.achievedCount) {
+          return b.item.metrics.achievedCount - a.item.metrics.achievedCount;
+        }
+        return a.origIdx - b.origIdx;
+      });
+    const fallbackRankMap = new Map<string, number>();
+    fallbackSorted.forEach(({ item }, sIdx) => {
+      fallbackRankMap.set(item.student.id, sIdx + 1);
+    });
+
+    rows.forEach(({ student, assessment, metrics, sumatif, rank }, idx) => {
+      const computedRank = rank ?? fallbackRankMap.get(student.id) ?? idx + 1;
       const nameLines = pdf.splitTextToSize(student.nama, cols[2].width - 2.5);
       const rowH = Math.max(6.8, nameLines.length * 3.6 + 2.6);
 
@@ -374,6 +426,7 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
         String(metrics.finalScore),
         metrics.predikat,
         metrics.isTuntas ? 'Tuntas' : 'Belum Tuntas',
+        String(computedRank),
       ];
 
       let x = marginX;
@@ -406,6 +459,13 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
         } else if (cIdx === finalScoreIdx) {
           pdf.setFont('helvetica', 'bold');
           pdf.setTextColor(6, 78, 59);
+        } else if (cIdx === rankIdx) {
+          pdf.setFont('helvetica', 'bold');
+          if (computedRank <= 3) {
+            pdf.setTextColor(146, 64, 14);
+          } else {
+            pdf.setTextColor(15, 23, 42);
+          }
         } else {
           pdf.setFont('helvetica', 'normal');
           pdf.setTextColor(15, 23, 42);
@@ -423,6 +483,62 @@ export function exportRekapToPDF(payload: RekapExportPayload): void {
 
       y += rowH;
     });
+
+    // Baris Ringkasan Rata-rata Kelas
+    const avgRowH = 7.4;
+    if (y + avgRowH > pageHeight - 38) {
+      pdf.addPage([pageWidth, pageHeight], 'landscape');
+      y = 12;
+      y = drawTableHeader(y);
+    }
+
+    const leftSpanW = identityW + tpCols.reduce((s, c) => s + c.width, 0);
+    const tailStart = identityCols.length + tpCols.length;
+    const rightSpanW =
+      cols[tailStart + 6].width +
+      cols[tailStart + 7].width +
+      cols[tailStart + 8].width;
+
+    pdf.setFillColor(236, 253, 245);
+    pdf.rect(marginX, y, contentWidth, avgRowH, 'F');
+    pdf.setDrawColor(100, 116, 139);
+
+    let ax = marginX;
+    pdf.rect(ax, y, leftSpanW, avgRowH, 'S');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.4);
+    pdf.setTextColor(6, 78, 59);
+    pdf.text('RATA-RATA KELAS', ax + leftSpanW - 2.5, y + 4.9, {
+      align: 'right',
+    });
+    ax += leftSpanW;
+
+    const avgCells = [
+      { label: `${classAvgPct}%`, col: cols[tailStart], color: [6, 78, 59] as const },
+      { label: classAvgTP, col: cols[tailStart + 1], color: [15, 23, 42] as const },
+      { label: classAvgSTS, col: cols[tailStart + 2], color: [15, 23, 42] as const },
+      { label: classAvgSAS, col: cols[tailStart + 3], color: [15, 23, 42] as const },
+      { label: classAvgSum, col: cols[tailStart + 4], color: [146, 64, 14] as const },
+      { label: String(classAvgFinal), col: cols[tailStart + 5], color: [6, 78, 59] as const },
+    ];
+
+    for (const ac of avgCells) {
+      pdf.rect(ax, y, ac.col.width, avgRowH, 'S');
+      pdf.setTextColor(ac.color[0], ac.color[1], ac.color[2]);
+      pdf.text(ac.label, ax + ac.col.width / 2, y + 4.9, { align: 'center' });
+      ax += ac.col.width;
+    }
+
+    pdf.rect(ax, y, rightSpanW, avgRowH, 'S');
+    pdf.setTextColor(6, 95, 70);
+    pdf.text(
+      `Ketuntasan: ${tuntasCount}/${rows.length} Siswa`,
+      ax + rightSpanW / 2,
+      y + 4.9,
+      { align: 'center' }
+    );
+
+    y += avgRowH;
   }
 
   // Pengesahan Kepala Sekolah & Guru PAI

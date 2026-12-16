@@ -50,6 +50,7 @@ export interface RekapExportRow {
   assessment: StudentAssessmentRecord | undefined;
   metrics: StudentComputedMetrics;
   sumatif: { sts: number | null; sas: number | null };
+  rank?: number;
 }
 
 export interface RekapExportPayload {
@@ -1339,12 +1340,12 @@ export async function exportRekapToWord(
   const logo = await resolveLogoImage(settings.logoSekolah);
 
   const tpColsCount = Math.max(1, tps.length);
-  const identityWidths = [420, 1180, 2400, 440]; // sum = 4440
-  const tailWidths = [960, 740, 580, 580, 790, 690, 1300, 1195]; // sum = 6835
+  const identityWidths = [420, 1180, 2200, 440]; // sum = 4240
+  const tailWidths = [940, 720, 560, 560, 760, 670, 1220, 1120, 685]; // sum = 7235
   const fixedSum =
     identityWidths.reduce((s, w) => s + w, 0) +
-    tailWidths.reduce((s, w) => s + w, 0); // 11275
-  const remainingForTPs = LANDSCAPE_CONTENT_WIDTH - fixedSum; // 6300
+    tailWidths.reduce((s, w) => s + w, 0); // 11475
+  const remainingForTPs = LANDSCAPE_CONTENT_WIDTH - fixedSum; // 6100
   const baseTpWidth = Math.floor(remainingForTPs / tpColsCount);
   const tpWidths = Array.from({ length: tpColsCount }, (_, idx) =>
     idx === tpColsCount - 1
@@ -1362,7 +1363,8 @@ export async function exportRekapToWord(
   const tpGroupSpanW =
     tpWidths.reduce((s, w) => s + w, 0) + tailWidths[0] + tailWidths[1];
   const sumatifGroupSpanW = tailWidths[2] + tailWidths[3] + tailWidths[4];
-  const finalGroupSpanW = tailWidths[5] + tailWidths[6] + tailWidths[7];
+  const finalGroupSpanW =
+    tailWidths[5] + tailWidths[6] + tailWidths[7] + tailWidths[8];
 
   const groupHeaderRow = new TableRow({
     tableHeader: true,
@@ -1414,7 +1416,7 @@ export async function exportRekapToWord(
             color: 'FFFFFF',
           }),
         ],
-        { widthTwips: finalGroupSpanW, columnSpan: 3, fill: '064E3B' }
+        { widthTwips: finalGroupSpanW, columnSpan: 4, fill: '064E3B' }
       ),
     ],
   });
@@ -1441,6 +1443,7 @@ export async function exportRekapToWord(
     { label: 'Akhir', align: AlignmentType.CENTER },
     { label: 'Predikat', align: AlignmentType.LEFT },
     { label: 'Status', align: AlignmentType.LEFT },
+    { label: 'Ranking', align: AlignmentType.CENTER },
   ];
 
   const subHeaderRow = new TableRow({
@@ -1465,6 +1468,56 @@ export async function exportRekapToWord(
     ),
   });
 
+  const avgNullable = (values: Array<number | null>): string => {
+    const nums = values.filter((v): v is number => v !== null);
+    if (nums.length === 0) return '-';
+    const avg = nums.reduce((s, n) => s + n, 0) / nums.length;
+    return String(Math.round(avg * 10) / 10);
+  };
+
+  const classAvgFinal =
+    rows.length > 0
+      ? Math.round(
+          (rows.reduce((s, r) => s + r.metrics.finalScore, 0) / rows.length) * 10
+        ) / 10
+      : 0;
+  const classAvgPct =
+    rows.length > 0
+      ? Math.round(
+          rows.reduce((s, r) => s + r.metrics.percentage, 0) / rows.length
+        )
+      : 0;
+  const classAvgTP = avgNullable(rows.map((r) => r.metrics.avgTPScore));
+  const classAvgSTS = avgNullable(rows.map((r) => r.sumatif.sts));
+  const classAvgSAS = avgNullable(rows.map((r) => r.sumatif.sas));
+  const classAvgSum = avgNullable(rows.map((r) => r.metrics.avgSumatifScore));
+  const tuntasCount = rows.filter((r) => r.metrics.isTuntas).length;
+
+  const fallbackSorted = rows
+    .map((item, origIdx) => ({ item, origIdx }))
+    .sort((a, b) => {
+      if (b.item.metrics.finalScore !== a.item.metrics.finalScore) {
+        return b.item.metrics.finalScore - a.item.metrics.finalScore;
+      }
+      const sasDiff = (b.item.sumatif.sas ?? -1) - (a.item.sumatif.sas ?? -1);
+      if (sasDiff !== 0) return sasDiff;
+      const avgSumDiff =
+        (b.item.metrics.avgSumatifScore ?? -1) -
+        (a.item.metrics.avgSumatifScore ?? -1);
+      if (avgSumDiff !== 0) return avgSumDiff;
+      const avgTPDiff =
+        (b.item.metrics.avgTPScore ?? -1) - (a.item.metrics.avgTPScore ?? -1);
+      if (avgTPDiff !== 0) return avgTPDiff;
+      if (b.item.metrics.achievedCount !== a.item.metrics.achievedCount) {
+        return b.item.metrics.achievedCount - a.item.metrics.achievedCount;
+      }
+      return a.origIdx - b.origIdx;
+    });
+  const fallbackRankMap = new Map<string, number>();
+  fallbackSorted.forEach(({ item }, sIdx) => {
+    fallbackRankMap.set(item.student.id, sIdx + 1);
+  });
+
   const dataRows: TableRow[] =
     rows.length === 0
       ? [
@@ -1487,7 +1540,9 @@ export async function exportRekapToWord(
             ],
           }),
         ]
-      : rows.map(({ student, assessment, metrics, sumatif }, rowIdx) => {
+      : rows.map(({ student, assessment, metrics, sumatif, rank }, rowIdx) => {
+          const computedRank =
+            rank ?? fallbackRankMap.get(student.id) ?? rowIdx + 1;
           const stripe = rowIdx % 2 === 1 ? 'F8FAFC' : undefined;
           const tpCells =
             tps.length === 0
@@ -1695,9 +1750,160 @@ export async function exportRekapToWord(
                   padding: cellPad,
                 }
               ),
+              makeCell(
+                [
+                  makeParagraph(String(computedRank), {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 8,
+                    color: computedRank <= 3 ? '92400E' : '0F172A',
+                  }),
+                ],
+                {
+                  widthTwips: allColWidths[tailStartIdx + 8],
+                  fill: stripe,
+                  padding: cellPad,
+                }
+              ),
             ],
           });
         });
+
+  const summaryRows: TableRow[] =
+    rows.length === 0
+      ? []
+      : [
+          new TableRow({
+            cantSplit: true,
+            children: [
+              makeCell(
+                [
+                  makeParagraph('RATA-RATA KELAS', {
+                    alignment: AlignmentType.RIGHT,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '064E3B',
+                  }),
+                ],
+                {
+                  widthTwips: identitySpanW + tpWidths.reduce((s, w) => s + w, 0),
+                  columnSpan: 4 + tpColsCount,
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 60, right: 60 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(`${classAvgPct}%`, {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '064E3B',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[0],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(classAvgTP, {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '0F172A',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[1],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(classAvgSTS, {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '0F172A',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[2],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(classAvgSAS, {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '0F172A',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[3],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(classAvgSum, {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 7.5,
+                    color: '92400E',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[4],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(String(classAvgFinal), {
+                    alignment: AlignmentType.CENTER,
+                    bold: true,
+                    sizePt: 8,
+                    color: '064E3B',
+                  }),
+                ],
+                {
+                  widthTwips: tailWidths[5],
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+              makeCell(
+                [
+                  makeParagraph(
+                    `Ketuntasan: ${tuntasCount}/${rows.length} Siswa`,
+                    {
+                      alignment: AlignmentType.CENTER,
+                      bold: true,
+                      sizePt: 7.5,
+                      color: '065F46',
+                    }
+                  ),
+                ],
+                {
+                  widthTwips: tailWidths[6] + tailWidths[7] + tailWidths[8],
+                  columnSpan: 3,
+                  fill: 'ECFDF5',
+                  padding: { top: 55, bottom: 55, left: 45, right: 45 },
+                }
+              ),
+            ],
+          }),
+        ];
 
   const doc = new Document({
     title: `Rekap Nilai PAI Kelas ${kelas}`,
@@ -1737,9 +1943,7 @@ export async function exportRekapToWord(
             }
           ),
           makeParagraph(
-            `Tahun Ajaran ${settings.tahunAjaran} · Semester ${settings.semester} · Mode: ${
-              penilaianMode === 'checklist' ? 'Checklist TP' : 'Nilai Angka & Sumatif'
-            }`,
+            `Tahun Ajaran ${settings.tahunAjaran} · Semester ${settings.semester} · Rata-rata Kelas: ${classAvgFinal} · Ketuntasan: ${tuntasCount}/${rows.length} Siswa`,
             {
               alignment: AlignmentType.CENTER,
               sizePt: 8,
@@ -1748,7 +1952,7 @@ export async function exportRekapToWord(
             }
           ),
           makeFixedTable(
-            [groupHeaderRow, subHeaderRow, ...dataRows],
+            [groupHeaderRow, subHeaderRow, ...dataRows, ...summaryRows],
             allColWidths,
             LANDSCAPE_CONTENT_WIDTH
           ),
